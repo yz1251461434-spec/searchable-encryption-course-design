@@ -28,6 +28,33 @@ router = Router()
 
 
 # ---------------------------------------------------------------- 基础
+@router.get("/api/db/tables")
+def db_tables(req):
+    """云端自报数据库结构与行数。
+
+    界面上的「数据库」页用它展示真实存储 —— 有意思的是，即使把这张表
+    原样贴出来，看到的也只有 tag、假名和 base64 密文，没有一个明文词。
+    """
+    tables = []
+    for row in db.query("SELECT name FROM sqlite_master WHERE type='table' "
+                        "AND name NOT LIKE 'sqlite_%' ORDER BY name"):
+        name = row["name"]
+        tables.append({
+            "name": name,
+            "rows": db.scalar(f'SELECT COUNT(*) FROM "{name}"', default=0),
+            "columns": [c["name"] for c in db.query(f'PRAGMA table_info("{name}")')],
+        })
+    path = db.path
+    wal = Path(str(path) + "-wal")
+    return {
+        "role": "cloud",
+        "path": str(path),
+        "bytes": path.stat().st_size if path.exists() else 0,
+        "wal_bytes": wal.stat().st_size if wal.exists() else 0,
+        "tables": tables,
+    }
+
+
 @router.get("/api/health")
 def health(req):
     return {"ok": True, "role": "cloud", "name": cloud.name,

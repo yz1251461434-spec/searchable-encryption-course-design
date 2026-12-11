@@ -502,6 +502,65 @@ def cloud_index(req):
     return {"meta": vault.cloud.index_meta(), "sample": _sample_keywords()}
 
 
+# ---------------------------------------------------------------- 数据库检视
+def _describe(dbh, role: str) -> dict:
+    """一张表一行：表名、列名、行数。就是 sqlite_master 的直读结果。"""
+    tables = []
+    for row in dbh.query("SELECT name FROM sqlite_master WHERE type='table' "
+                         "AND name NOT LIKE 'sqlite_%' ORDER BY name"):
+        name = row["name"]
+        tables.append({
+            "name": name,
+            "rows": dbh.scalar(f'SELECT COUNT(*) FROM "{name}"', default=0),
+            "columns": [c["name"] for c in dbh.query(f'PRAGMA table_info("{name}")')],
+        })
+    path = Path(dbh.path)
+    wal = Path(str(path) + "-wal")
+    return {
+        "role": role,
+        "path": str(path),
+        "bytes": path.stat().st_size if path.exists() else 0,
+        "wal_bytes": wal.stat().st_size if wal.exists() else 0,
+        "tables": tables,
+    }
+
+
+@router.get("/api/db/inspect")
+def db_inspect(req):
+    """两侧数据库的真实结构：客户端直读，云端由它自己上报（不越过信任边界）。"""
+    from webapp import backup as backup_mod
+    from webapp.http_adapters import _call
+
+    local = _describe(cdb, "client")
+    try:
+        remote = _call(vault.cloud.base, "/api/db/tables", timeout=5)
+    except Exception as exc:                                   # noqa: BLE001
+        remote = {"role": "cloud", "error": str(exc), "tables": []}
+
+    snaps = [{
+        "name": s.name,
+        "bytes": s.stat().st_size,
+        "at": time.strftime("%Y-%m-%d %H:%M", time.localtime(s.stat().st_mtime)),
+    } for s in backup_mod.list_snapshots()]
+
+    return {
+        "databases": [remote, local],
+        "snapshots": snaps,
+        "data_dir": str(DATA),
+        "backup_dir": str(backup_mod.BACKUP_DIR),
+        "keep": backup_mod.KEEP,
+    }
+
+
+@router.post("/api/db/backup")
+def db_backup(req):
+    """手动快照：服务在跑也能备，SQLite 自己合并 WAL。"""
+    from webapp import backup as backup_mod
+    path = backup_mod.snapshot(tag="manual")
+    return {"ok": True, "file": path.name, "bytes": path.stat().st_size,
+            "at": time.strftime("%Y-%m-%d %H:%M", time.localtime(path.stat().st_mtime))}
+
+
 def _sample_keywords(limit: int = 24) -> list[dict]:
     from webapp.http_adapters import _call
     return _call(vault.cloud.base, f"/api/keywords?limit={limit}").get("items", [])

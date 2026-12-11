@@ -6,6 +6,9 @@
 
 为什么要两个进程：这是"信任边界"的物理体现。云端进程的内存里没有私钥，
 客户端进程占两个端口，浏览器只跟客户端说话。
+
+数据在哪：runtime/webapp/cloud.db 与 client.db（SQLite 落盘，不是内存）。
+启动时会自动做一次快照到 backups/（24 小时内不重复），加 --no-backup 可跳过。
 """
 
 from __future__ import annotations
@@ -24,6 +27,8 @@ ROOT = Path(__file__).resolve().parent.parent
 WEBAPP = Path(__file__).resolve().parent
 DATA = ROOT / "runtime" / "webapp"
 CLOUD_PORT, CLIENT_PORT = 5100, 5101
+
+sys.path.insert(0, str(ROOT))
 
 
 def port_free(port: int) -> bool:
@@ -60,6 +65,16 @@ def main() -> int:
         shutil.rmtree(DATA, ignore_errors=True)
         print(f"已清空 {DATA}")
 
+    # 启动前自动快照：一天最多一份，避免反复启动把磁盘塞满
+    if "--no-backup" not in args and DATA.exists():
+        try:
+            from webapp import backup as backup_mod
+            backup_mod.maybe_auto()
+        except SystemExit:
+            pass                                   # 空库首次启动，没东西可备份
+        except Exception as exc:                    # noqa: BLE001
+            print(f"（自动备份跳过：{exc}）")
+
     for port, name in ((CLOUD_PORT, "云端"), (CLIENT_PORT, "客户端")):
         if not port_free(port):
             print(f"端口 {port}（{name}）已被占用，先关掉那个进程再试")
@@ -85,6 +100,16 @@ def main() -> int:
               f"{info['cloud']['keyword_entries']} · 链高 {info['cloud']['chain_height']}")
     except Exception as exc:                        # noqa: BLE001
         print(f"（会话信息读取失败：{exc}）")
+
+    print(f"\n数据目录：{DATA}")
+    for name in ("cloud.db", "client.db"):
+        path = DATA / name
+        if path.exists():
+            size = path.stat().st_size
+            wal = DATA / f"{name}-wal"
+            extra = f"（+WAL {(wal.stat().st_size / 1024):.0f} KB 待合并）" if wal.exists() else ""
+            print(f"  {name}  {size / 1024:>7.0f} KB{extra}")
+    print("  这两个文件就是全部数据，关机不会丢；backups/ 里是每日快照。")
 
     print(f"\n打开 {url}    （Ctrl+C 结束两个服务）\n", flush=True)
     if "--no-open" not in args:

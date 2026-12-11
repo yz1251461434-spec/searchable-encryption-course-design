@@ -30,6 +30,8 @@
   <symbol id="i-box" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></symbol>
   <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8.5 10V7a3.5 3.5 0 0 1 7 0v3"/></symbol>
+  <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.7 3.6 3 8 3s8-1.3 8-3V6"/><path d="M4 12v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M9 4v6h7V7"/><path d="M9 14h6v4H9z"/></symbol>
 </defs></svg>
 
 <div class="app">
@@ -64,6 +66,9 @@
       <p class="nav-group">系统</p>
       <button class="nav-item" data-view="ledger">
         <svg class="ic"><use href="#i-chain"/></svg><span>账本与审计</span>
+      </button>
+      <button class="nav-item" data-view="db">
+        <svg class="ic"><use href="#i-db"/></svg><span>数据库</span>
       </button>
     </nav>
 
@@ -283,6 +288,37 @@
               <tbody id="audit-list"></tbody>
             </table>
           </div>
+        </div>
+      </section>
+
+      <section class="view" id="view-db">
+        <div class="card">
+          <div class="card-h">
+            <div><h2>本地数据库</h2>
+              <p id="db-summary">两个 SQLite 文件就是全部数据，服务关掉也不会丢</p></div>
+            <div class="card-actions">
+              <button class="btn btn-secondary" id="btn-db-refresh"><svg class="ic"><use href="#i-refresh"/></svg>刷新</button>
+              <button class="btn btn-primary" id="btn-db-backup"><svg class="ic"><use href="#i-save"/></svg>立即备份</button>
+            </div>
+          </div>
+          <div class="stats" id="db-stats"></div>
+          <div id="db-tables"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-h">
+            <div><h2>快照</h2>
+              <p id="snap-summary">启动时自动备份一份，只保留最近若干份</p></div>
+            <span class="pill" id="pill-backup-dir"></span>
+          </div>
+          <div class="table-wrap">
+            <table class="table" id="snap-table">
+              <thead><tr><th>快照文件</th><th class="num">大小</th><th>时间</th></tr></thead>
+              <tbody id="snap-list"></tbody>
+            </table>
+          </div>
+          <p class="hint">还原：先关掉服务，再执行 <code>backup.bat --restore 文件名</code>。
+            快照里含主密钥与 KEM 私钥，等于整套钥匙，别传到公开链接。</p>
         </div>
       </section>
 

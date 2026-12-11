@@ -28,7 +28,13 @@ python -X utf8 experiments/bench.py          # 生成 docs/实验数据.md（E1~
 python -X utf8 -m se.index.lexicon_mining --merge   # 语料挖掘新词并并入词典
 python sync.py                               # 自动同步：保存即提交并推送
 python -X utf8 webapp/server.py              # 启动 Web 应用（数据库 + 前后端）
+python -X utf8 webapp/backup.py              # 立即备份数据（也可 backup.bat）
+python -X utf8 webapp/backup.py --list       # 查看已有快照
+python -X utf8 webapp/backup.py --restore X  # 从快照还原（先停服务）
 ```
+
+> Windows 下不想敲命令：双击 **`start.bat`** 启服务，双击 **`backup.bat`** 备份，
+> **`autostart.bat`** 装开机自启、**`autostart.bat off`** 取消。
 
 > Windows 控制台如出现中文乱码，在命令前加 `-X utf8`，或 `set PYTHONUTF8=1`。
 
@@ -74,6 +80,11 @@ ai-se-blockchain/
 ├── demo.py                    端到端演示（10 段）
 ├── experiments/bench.py       七组实验（E1~E7），输出 docs/实验数据.md
 ├── webapp/                    Web 应用：SQLite + 双服务 + 前端页面（含过程可视化）
+│   ├── backup.py              数据快照与还原（SQLite 在线 backup API）
+│   └── db.py / db_store.py    双库 schema 与"只重写落盘"的云端/链适配
+├── start.bat / backup.bat     双击启服务 / 备份（Windows）
+├── autostart.bat              开机自启开关（写用户启动文件夹，无需管理员）
+├── cloudflare/                未启用的可选分支：Worker + D1 + 浏览器端密码学（27 项对拍）
 ├── tests/                     122 个测试
 ├── docs/分工与模块设计.md      三人分工、模块契约、Git 流程、里程碑
 ├── docs/扩展设计.md            五个扩展的机制、数据、取舍与诚实局限
@@ -311,5 +322,34 @@ python -X utf8 webapp/server.py     # 自动打开 http://127.0.0.1:5101/
 改了实现，页面上的代码跟着变，不存在"文档与代码脱节"。
 
 细节、数据模型与接口清单见 **[docs/Web应用.md](docs/Web应用.md)**。
+
+### 数据存在哪、会不会丢
+
+这是两个**落盘的 SQLite 文件**，不是内存数据库：
+
+| 文件 | 表 | 装什么 |
+| --- | --- | --- |
+| `runtime/webapp/cloud.db` | 10 张 | 密文文档、加密索引、倒排、胶囊、区块/交易、审计 —— **没有明文，没有私钥** |
+| `runtime/webapp/client.db` | 6 张 | 明文底稿、主密钥与子密钥、用户公钥、授权记录 |
+
+关掉服务、重启电脑、甚至把整个 `runtime/` 目录删掉重来，都不影响"数据本身"——
+只要这两个文件还在，重新执行 `start.bat` 就是原样接上。启动时控制台会打印它们的
+路径与大小，页面「数据库」页则列出**每一张表的行数与列名**。
+
+`webapp/backup.py` 用 SQLite 的在线 backup API（不是 `cp` 文件，避免 WAL 里的
+事务漏备）打包成 `backups/se-data-时间戳.zip`，内含两个库与 `keys/`。
+启动时若距上次快照超过 24 小时会自动再做一份，最多留 12 份。
+实测：删掉整个 `runtime/webapp` 再从快照还原，两库 16 张表的行数与删除前逐表一致。
+
+> ⚠ 快照里有主密钥与 KEM 私钥，等同于整套钥匙。别提交进 git、别发公开链接。
+
+### 一个未启用的可选分支：`cloudflare/`
+
+另外还验证过一条"把云端搬到 Cloudflare Workers + D1、加解密放在浏览器"的路线：
+`cloudflare/` 里是 Worker 源码、D1 schema，以及把 secp256k1 / HKDF / AES-CTR /
+Merkle 移植到 JS 的实现，并配了 **27 项字节级对拍**（`cloudflare/test/parity.mjs`），
+证明 JS 版与 Python 版算出的 tag、胶囊、密文逐字节相同（Python 封的胶囊 JS 能解，
+JS 封的 Python 也能解）。该分支**未部署、接入 UI**，保留作为"跨端一致性"的工程证据；
+当前主线仍是本地双库方案。
 
 ---

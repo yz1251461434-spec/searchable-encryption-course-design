@@ -1,6 +1,12 @@
 # 运行产物（密钥、密文、链数据、模型）
 runtime/
 
+# 数据快照：内含主密钥与 KEM 私钥，等同整套钥匙，绝不入库
+backups/
+
+# 对拍时 JS 侧临时导出的胶囊（含一次性 DEK）
+cloudflare/test/js_capsule.json
+
 # Python
 __pycache__/
 *.py[cod]

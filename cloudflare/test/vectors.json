@@ -1,0 +1,106 @@
+{
+  "_note": "由 gen_vectors.py 从 Python 实现导出；JS 侧 parity.mjs 逐项断言。",
+  "curve": {
+    "priv": "00000000000000000000000000000001",
+    "pub": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+    "address": "0xb97c677081859bcd8c4dff7bcd16c8d5a0c9f686",
+    "hash_to_scalar_of_deadbeef": "5f78c33274e43fa9de5659265c1d917e25c03722dcb0b8d27db8d5feaa813954"
+  },
+  "hkdf": {
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "salt": "",
+    "info": "se-v1/doc-enc",
+    "len": 32,
+    "okm": "9486060b76b8cb5671cd7ddc67fde2885a57c44db2d2f239ab70f4a54ae2a893"
+  },
+  "hmac": {
+    "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "msg": "kw:糖尿病",
+    "out": "67de263a7f6c1a68a0b7ebbdf94c9042506f263350659d49de4d968ea8e0a870"
+  },
+  "kdf_chain": [
+    {
+      "epoch": 0,
+      "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+    },
+    {
+      "epoch": 1,
+      "key": "ed85f28760c60b83e084b54c3fb87e335115c419d5adde95d384133988d8fb18"
+    },
+    {
+      "epoch": 2,
+      "key": "cd75b6d9afdd76f8b52179d56017deeddeee81abad522b01b32aefe50bc4e638"
+    },
+    {
+      "epoch": 3,
+      "key": "13aa5eb258557575ab5bdb43cdf7782b234ae0e1e21a6d494d177e1c798911ef"
+    }
+  ],
+  "tags": [
+    {
+      "term": "糖尿病",
+      "epoch": 0,
+      "tag": "67de263a7f6c1a68a0b7ebbdf94c9042"
+    },
+    {
+      "term": "糖尿病",
+      "epoch": 3,
+      "tag": "1779c8502e6e76ac6b33dccacb4bb932"
+    },
+    {
+      "term": "血糖",
+      "epoch": 0,
+      "tag": "5c7f19bed383a4a9f76abd729f4c9f8c"
+    },
+    {
+      "term": "血糖",
+      "epoch": 3,
+      "tag": "84a60b5ae8ad75a229058d4390d2790b"
+    },
+    {
+      "term": "糖尿病肾病",
+      "epoch": 0,
+      "tag": "342f4ed2bbdc3cc542550c788a9e5a5b"
+    },
+    {
+      "term": "糖尿病肾病",
+      "epoch": 3,
+      "tag": "c0dabfe39e4a2b198b137ebf2461817a"
+    },
+    {
+      "term": "aml",
+      "epoch": 0,
+      "tag": "11b21f602f58ce3412e4b91ac293e6f1"
+    },
+    {
+      "term": "aml",
+      "epoch": 3,
+      "tag": "faf69642543d1066b394d1dc1f4b0e1b"
+    }
+  ],
+  "docid": {
+    "name": "doc01_内分泌门诊病历.txt",
+    "pseudo": "2f18face64a2e27b318868b42c1380e8"
+  },
+  "seal": {
+    "enc_key": "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100",
+    "mac_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "nonce": "000102030405060708090a0b",
+    "aad": "646f632d31",
+    "plaintext": "e7b396e5b0bfe79785e682a3e88085e79a84e997a8e8af8ae99a8fe8aebfe8aeb0e5bd95efbc9ae8a180e7b39620372e32206d6d6f6c2f4cefbc8ce7bba7e7bbade4ba8ce794b2e58f8ce8838de6b2bbe79697e38082",
+    "blob": "000102030405060708090a0b71a29a1ece3077539a62fd17eb902de9ff2ab94e9d5652747e55845438462e3fbea8fc588722ba615705ebfed262eb5c4cf349376d5c89780192aa90535e63cca707c7c3daa8fb6eaea5ccbcf23b82f74dfc042c5d2427ee263b8448aa827f77e24f6e6cfa2e"
+  },
+  "kem": {
+    "recipient_pub": "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8",
+    "recipient_priv": "00000000000000000000000000000001",
+    "eph_seed": "5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a5a",
+    "aad": "646f632d31",
+    "dek": "1f1e1d1c1b1a191817161514131211100f0e0d0c0b0a09080706050403020100",
+    "capsule": {
+      "v": 1,
+      "alg": "ECIES-secp256k1+HKDF-SHA256+AESCTR-HMAC",
+      "eph": "2eab30861f046dbe41359d5272c93aab52ff537914ac6a0dbd4268b757fc5380d5e68362d51b140f98dac2cc14f02cc84cd4ab303d5e2154fc3a572e48678dfe",
+      "ct": "3eac061c856c3f5b78268319f1c85b740946a93269b7acc180b0ef424bac3febb965d928f43d94b8eabf3e64de96f9696376c33cb7f5c7e07c502fc0"
+    }
+  }
+}

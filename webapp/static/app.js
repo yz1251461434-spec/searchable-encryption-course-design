@@ -380,6 +380,7 @@ const VIEWS = {
   grant: { title: '授权', sub: '按文档封装 DEK，实现细粒度可控解密' },
   cloud: { title: '云端视角', sub: '直接查看云端进程持有的数据，验证它确实看不到明文' },
   ledger: { title: '账本与审计', sub: '链上交易与两侧审计日志' },
+  db: { title: '数据库', sub: '两个 SQLite 文件就是全部数据：表、行数、位置与快照' },
 };
 
 els('.nav-item').forEach((btn) => {
@@ -392,11 +393,91 @@ els('.nav-item').forEach((btn) => {
     if (view === 'cloud') loadCloud();
     if (view === 'ledger') loadLedger();
     if (view === 'grant') loadGrants();
+    if (view === 'db') loadDatabase();
     if (view === 'search') $('q').focus();
   };
 });
 
-/* ================================================================== 会话 */
+/* ================================================================== 数据库 */
+const ROLE_LABEL = { cloud: '云端库（只存密文）', client: '客户端库（含明文与密钥）' };
+
+function dbTableCard(db) {
+  if (db.error) {
+    return `<div class="card-sub"><h3>${esc(ROLE_LABEL[db.role] || db.role)}</h3>
+      <p class="muted">读取失败：${esc(db.error)}</p></div>`;
+  }
+  const rows = db.tables.map((t) => `
+    <tr>
+      <td><span class="tag">${esc(t.name)}</span></td>
+      <td class="num">${t.rows.toLocaleString()}</td>
+      <td class="muted mono">${esc((t.columns || []).join(', '))}</td>
+    </tr>`).join('');
+  return `
+    <div class="card-sub">
+      <h3>${esc(ROLE_LABEL[db.role] || db.role)}
+        <span class="muted" style="font-weight:400;font-size:12px">${db.tables.length} 张表 ·
+        ${fmtB(db.bytes)}${db.wal_bytes ? ` + WAL ${fmtB(db.wal_bytes)}` : ''}</span></h3>
+      <p class="muted mono" style="font-size:12px;margin:-2px 0 10px">${esc(db.path)}</p>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>表</th><th class="num">行数</th><th>列</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+async function loadDatabase() {
+  try {
+    const d = await api('/api/db/inspect');
+    const total = d.databases.reduce((n, db) => n + (db.tables || []).length, 0);
+    const bytes = d.databases.reduce((n, db) => n + (db.bytes || 0), 0);
+    $('db-stats').innerHTML = `
+      <div class="stat"><div class="k"><svg class="ic"><use href="#i-db"/></svg>数据目录</div>
+        <div class="v" style="font-size:13px">${esc(d.data_dir.split(/[\\/]/).slice(-2).join('/'))}</div>
+        <div class="s mono">${esc(d.data_dir)}</div></div>
+      <div class="stat"><div class="k"><svg class="ic"><use href="#i-layers"/></svg>表总数</div>
+        <div class="v">${total}</div><div class="s">两侧合计</div></div>
+      <div class="stat"><div class="k"><svg class="ic"><use href="#i-box"/></svg>占用</div>
+        <div class="v">${fmtB(bytes)}</div><div class="s">不含 WAL</div></div>
+      <div class="stat"><div class="k"><svg class="ic"><use href="#i-save"/></svg>快照</div>
+        <div class="v">${d.snapshots.length}</div><div class="s">保留上限 ${d.keep} 份</div></div>`;
+    $('db-tables').innerHTML = d.databases.map(dbTableCard).join('');
+    $('db-summary').textContent =
+      `两个 SQLite 文件就是全部数据 · 服务关掉也不会丢 · 最近快照 ${d.snapshots[0]?.at || '暂无'}`;
+
+    $('snap-summary').textContent = d.snapshots.length
+      ? `共 ${d.snapshots.length} 份 · 启动时若超过 24 小时会自动再做一份`
+      : '还没有快照，点右上角「立即备份」';
+    $('pill-backup-dir').textContent = 'backups/';
+    $('snap-list').innerHTML = d.snapshots.length
+      ? d.snapshots.slice().reverse().map((s) => `
+        <tr><td class="mono">${esc(s.name)}</td>
+          <td class="num">${fmtB(s.bytes)}</td>
+          <td class="muted">${esc(s.at)}</td></tr>`).join('')
+      : '<tr><td colspan="3" class="empty-row">暂无快照</td></tr>';
+  } catch (e) {
+    $('db-tables').innerHTML = `<div class="card-sub"><p class="muted">${esc(e.message)}</p></div>`;
+    toast('读取数据库失败', 'bad', e.message);
+  }
+}
+
+$('btn-db-refresh').onclick = () => loadDatabase();
+$('btn-db-backup').onclick = async () => {
+  const btn = $('btn-db-backup');
+  btn.disabled = true;
+  try {
+    const r = await api('/api/db/backup', { method: 'POST' });
+    toast('已备份', 'ok', `${r.file} · ${fmtB(r.bytes)}`);
+    loadDatabase();
+  } catch (e) {
+    toast('备份失败', 'bad', e.message);
+  } finally {
+    btn.disabled = false;
+  }
+};
+
+
 async function loadSession() {
   const s = await api('/api/session');
   state.session = s;
