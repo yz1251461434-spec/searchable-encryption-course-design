@@ -54,9 +54,28 @@ def wait(port: int, name: str, timeout: float = 40.0) -> None:
     raise SystemExit(f"{name} 未在 {timeout:.0f}s 内就绪（端口 {port}）")
 
 
+def _python_exe() -> str:
+    """pythonw 下 sys.executable 是 pythonw.exe —— 用它起子进程会得到一个没有控制台
+    的服务，print 直接哑掉、服务起不来。服务进程必须是 python.exe。"""
+    exe = Path(sys.executable)
+    if exe.name.lower() == "pythonw.exe":
+        plain = exe.with_name("python.exe")
+        if plain.exists():
+            return str(plain)
+    return str(exe)
+
+
 def spawn(module: str) -> subprocess.Popen:
-    return subprocess.Popen([sys.executable, "-X", "utf8", "-m", module],
-                            cwd=str(ROOT))
+    """起一个服务子进程。父进程没有控制台时（桌面程序），把子进程输出接到日志，
+    否则无效句柄会让服务悄无声息地失败。"""
+    stdout = stderr = None
+    if sys.stdout is None:
+        LOG = ROOT / "runtime" / "desktop.log"
+        LOG.parent.mkdir(parents=True, exist_ok=True)
+        stdout = open(LOG, "a", encoding="utf-8")
+        stderr = subprocess.STDOUT
+    return subprocess.Popen([_python_exe(), "-X", "utf8", "-m", module],
+                            cwd=str(ROOT), stdout=stdout, stderr=stderr)
 
 
 def main() -> int:

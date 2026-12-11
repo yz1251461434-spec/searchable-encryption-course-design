@@ -1,0 +1,10 @@
+# 只有"桌面程序外壳"需要这个包。
+#
+#   pip install -r requirements-desktop.txt
+#   python -X utf8 tools/make_shortcut.py      # 生成桌面图标
+#
+# 说明：
+#   - se/、tests/、demo.py、webapp/server.py 全部只依赖标准库，不装本文件也能跑
+#   - 桌面外壳用系统自带的 WebView2 渲染（Win10/11 一般已装），pywebview 只是调用它
+#   - 也可以直接双击 start.bat 走浏览器版，完全不需要本文件
+pywebview>=6

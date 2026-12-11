@@ -4,7 +4,9 @@
 关键词扩展采用"领域同义词 + 语料共现语义 + 可选 LLM"三源融合，结果返回前由**智能合约**
 基于链上索引承诺做 Merkle 证明校验与完整性重算。
 
-- 纯 Python 标准库实现，**零第三方依赖**（`clone` 下来即可运行）
+- 纯 Python 标准库实现，**核心库与 Web 服务零第三方依赖**（`clone` 下来即可运行）；
+  只有可选的桌面外壳 `webapp/desktop.py` 用到 `pywebview`（见 `requirements-desktop.txt`），
+  不装它不影响任何协议、测试与 `webapp/server.py`
 - 122 个单元/集成测试，覆盖密码学向量、索引语义、篡改检测、链上审计、五个扩展方向
 - 配套 Solidity 合约 `contracts/SearchIndexVerifier.sol` 作为上链部署参考（含 O(1) 证明路径）
 - 五个进阶扩展全部落地：每文档 KEM 细粒度授权、前向安全 SSE、链下证明 + 链上常数验证、
@@ -28,12 +30,18 @@ python -X utf8 experiments/bench.py          # 生成 docs/实验数据.md（E1~
 python -X utf8 -m se.index.lexicon_mining --merge   # 语料挖掘新词并并入词典
 python sync.py                               # 自动同步：保存即提交并推送
 python -X utf8 webapp/server.py              # 启动 Web 应用（数据库 + 前后端）
+python -X utf8 webapp/desktop.py             # 桌面程序：原生窗口，不起浏览器
+python -X utf8 tools/make_shortcut.py        # 在桌面生成「可搜索加密系统」图标
 python -X utf8 webapp/backup.py              # 立即备份数据（也可 backup.bat）
 python -X utf8 webapp/backup.py --list       # 查看已有快照
 python -X utf8 webapp/backup.py --restore X  # 从快照还原（先停服务）
 ```
 
-> Windows 下不想敲命令：双击 **`start.bat`** 启服务，双击 **`backup.bat`** 备份，
+> **Windows 桌面程序（推荐）**：跑一次 `tools/make_shortcut.py`，桌面上就有
+> 「可搜索加密系统」图标。双击即开 —— 原生窗口，不出现浏览器、不用记端口，
+> 关掉窗口服务自动停。图标是 `tools/gen_icon.py` 用标准库画的（紫底白锁，7 档尺寸）。
+>
+> 也可以双击 **`start.bat`** 走浏览器版，双击 **`backup.bat`** 备份，
 > **`autostart.bat`** 装开机自启、**`autostart.bat off`** 取消。
 
 > Windows 控制台如出现中文乱码，在命令前加 `-X utf8`，或 `set PYTHONUTF8=1`。
@@ -80,6 +88,11 @@ ai-se-blockchain/
 ├── demo.py                    端到端演示（10 段）
 ├── experiments/bench.py       七组实验（E1~E7），输出 docs/实验数据.md
 ├── webapp/                    Web 应用：SQLite + 双服务 + 前端页面（含过程可视化）
+│   ├── desktop.py             桌面程序外壳（原生窗口承载同一页面，可选，需 pywebview）
+│   └── backup.py              在线快照 / 还原（SQLite backup API，含 keys/）
+├── assets/app.ico              程序图标（tools/gen_icon.py 用标准库画出，7 档尺寸）
+├── tools/gen_icon.py           生成图标（无 Pillow 依赖）
+├── tools/make_shortcut.py      在桌面生成程序快捷方式（ctypes 调 IShellLink）
 │   ├── backup.py              数据快照与还原（SQLite 在线 backup API）
 │   └── db.py / db_store.py    双库 schema 与"只重写落盘"的云端/链适配
 ├── start.bat / backup.bat     双击启服务 / 备份（Windows）
@@ -301,7 +314,16 @@ CLI 版把"存储"放在文件系统里，够证明协议，但不能查改增�
 
 ```bash
 python -X utf8 webapp/server.py     # 自动打开 http://127.0.0.1:5101/
+python -X utf8 webapp/desktop.py    # 桌面程序：同样的服务，装进一个原生窗口
 ```
+
+`desktop.py` 用 pywebview + 系统自带的 WebView2 承载同一个页面，**服务进程一个没少**
+（照样是 5100 云端 + 5101 客户端两个进程）。界面从浏览器搬进程序窗口，只改外壳不改协议：
+
+- 双击桌面图标 → 启动页 → 服务就绪后自动切入应用，全程不出现地址栏
+- 关掉窗口 = 服务一起停，端口释放，不留后台进程
+- 启动失败不会"双击没反应"：窗口里直接显示错误原因，完整堆栈写进 `runtime/desktop.log`
+- 已经有一个实例在跑时，再双击不会抢端口，直接接管窗口
 
 | 端口 | 角色 | 持有什么 |
 | --- | --- | --- |
