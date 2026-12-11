@@ -5,7 +5,7 @@
 基于链上索引承诺做 Merkle 证明校验与完整性重算。
 
 - 纯 Python 标准库实现，**零第三方依赖**（`clone` 下来即可运行）
-- 107 个单元/集成测试，覆盖密码学向量、索引语义、篡改检测、链上审计、五个扩展方向
+- 115 个单元/集成测试，覆盖密码学向量、索引语义、篡改检测、链上审计、五个扩展方向
 - 配套 Solidity 合约 `contracts/SearchIndexVerifier.sol` 作为上链部署参考（含 O(1) 证明路径）
 - 五个进阶扩展全部落地：每文档 KEM 细粒度授权、前向安全 SSE、链下证明 + 链上常数验证、
   领域词典自动挖掘、索引压缩，详见 [docs/扩展设计.md](docs/扩展设计.md)
@@ -23,10 +23,11 @@ python demo.py --no-ext            # 只看原始设计（跳过扩展演示）
 python demo.py --tamper            # 追加恶意云三类篡改检测
 python demo.py --query "视网膜病变 治疗" --mode AND
 python demo.py --no-expansion      # 关闭 AI 扩展做对照
-python -m unittest discover -s tests -t .    # 107 个测试
+python -m unittest discover -s tests -t .    # 115 个测试
 python -X utf8 experiments/bench.py          # 生成 docs/实验数据.md（E1~E7）
 python -X utf8 -m se.index.lexicon_mining --merge   # 语料挖掘新词并并入词典
 python sync.py                               # 自动同步：保存即提交并推送
+python -X utf8 webapp/server.py              # 启动 Web 应用（数据库 + 前后端）
 ```
 
 > Windows 控制台如出现中文乱码，在命令前加 `-X utf8`，或 `set PYTHONUTF8=1`。
@@ -72,7 +73,8 @@ ai-se-blockchain/
 ├── data/                      领域词典、自动挖掘词典、同义词表、12 篇中英混排语料
 ├── demo.py                    端到端演示（10 段）
 ├── experiments/bench.py       七组实验（E1~E7），输出 docs/实验数据.md
-├── tests/                     107 个测试
+├── webapp/                    Web 应用：SQLite + 双服务 + 前端页面
+├── tests/                     115 个测试
 ├── docs/分工与模块设计.md      三人分工、模块契约、Git 流程、里程碑
 ├── docs/扩展设计.md            五个扩展的机制、数据、取舍与诚实局限
 └── runtime/                   运行产物（密钥、密文、链数据；已 gitignore）
@@ -232,6 +234,7 @@ KEM 每篇解密要多做一次 ECDH，Python 里一次标量乘约 80 ms，换 
 | 系统实现 | 各模块 docstring（含设计取舍说明）、AES/ECDSA/Merkle/KEM/Elias-Fano 实现 |
 | 实验与分析 | `docs/实验数据.md` 七组表格 + `demo.py --tamper` 输出 |
 | 优化与对比 | `docs/扩展设计.md` 第六节"与原始设计的对比"表 |
+| 系统演示 / 工程实现 | `docs/Web应用.md`（数据库模型、接口、信任边界证据） |
 | 安全性分析 | 第三节威胁表 + 第四节第 6 条泄漏面 + 扩展设计各节的"诚实局限" |
 | 总结与展望 | 第九节"仍待推进"+ 扩展设计第八节 |
 
@@ -275,3 +278,31 @@ python sync.py                       # 保存文件 → 3 秒后自动提交并�
 - ORAM / 访问模式隐藏，弥补 SSE 固有泄露
 - ABE 抗合谋，防止用户之间交换 capsule
 - 换原生库（AES-NI、libsecp256k1、Roaring Bitmap）作"生产部署分支"，预期提速 1~2 个数量级
+
+---
+
+## 十、Web 应用（数据库 + 前后端）
+
+CLI 版把"存储"放在文件系统里，够证明协议，但不能查改增。`webapp/` 把它换成
+**SQLite + HTTP 双服务 + 页面**，仍然零第三方依赖：
+
+```bash
+python -X utf8 webapp/server.py     # 自动打开 http://127.0.0.1:5101/
+```
+
+| 端口 | 角色 | 持有什么 |
+| --- | --- | --- |
+| 5100 | 云端服务 | 密文、加密索引、胶囊、账本、审计 —— **没有明文、没有私钥** |
+| 5101 | 客户端服务 | 主密钥、DEK、用户私钥、明文底稿，并托管页面 |
+
+信任边界不是靠注释声明的，而是**两个进程**：客户端侧的 `HttpCloud` / `HttpChainClient`
+与 `CloudServer` / `SimChain` 接口一致，所以 `se/` 的协议代码一行没改，
+但每个调用都跨进程序列化。把 `runtime/webapp/cloud.db` 单独拷给别人，
+里面只有一个 tag 与 `.bin` 密文。
+
+页面包含：检索（含扩展分组、被拒文档、三重校验回执）、文档新增/编辑/删除、
+按文档授权与撤销、云端视角（tag 列表 + 倒排明细）、账本与双份审计。
+
+细节、数据模型与接口清单见 **[docs/Web应用.md](docs/Web应用.md)**。
+
+---

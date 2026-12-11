@@ -39,12 +39,14 @@ class DocRecord:
 
 class DataOwner:
     def __init__(self, cloud, master: MasterKey, chain=None, settings: Settings | None = None,
-                 tokenizer: Tokenizer | None = None, name: str = "owner"):
+                 tokenizer: Tokenizer | None = None, name: str = "owner",
+                 keys_dir: str | Path | None = None):
         self.cloud = cloud
         self.master = master
         self.settings = settings or Settings()
         self.tokenizer = tokenizer or Tokenizer()
         self.name = name
+        self.keys_dir = Path(keys_dir) if keys_dir else KEYS_DIR
         self.chain = chain
         self.client = ChainClient(chain, KeyPair(master.chain_seed("owner"))) if chain else None
         self.address = self.client.address if self.client else "0x" + "0" * 40
@@ -159,7 +161,7 @@ class DataOwner:
             for address, pub in self.kem_users.items():
                 self.keyring.wrap(address, pub)
             self.cloud.put_keyring(self.keyring.public_bundle())
-            ring_path = KEYS_DIR / "owner_keyring.json"
+            ring_path = self.keys_dir / "owner_keyring.json"
             self.keyring.save(ring_path)
             kem_info = {**self.keyring.stats(), "enabled": True, "keyring": str(ring_path)}
 
@@ -231,6 +233,41 @@ class DataOwner:
         info["updated"] = filename
         return info
 
+    # ------------------------------------------------------------ 删除
+    def delete_document(self, filename: str,
+                        model_path: str | Path | None = None,
+                        user_keys_path: str | Path | None = None) -> dict:
+        """删除一篇文档：密文、DEK、胶囊一并移除，并换代重建索引。
+
+        换代（epoch += 1）是必要的：删除后索引内容变了，若沿用旧代密钥，
+        历史陷门仍能在新索引上匹配到"曾经存在"的结构；换代让旧陷门彻底失效。
+        """
+        doc_id = doc_pseudonym(self.master.k_docid, filename)
+        if doc_id not in self._tf:
+            raise KeyError(f"文档不存在：{filename}")
+
+        self._tf.pop(doc_id, None)
+        self._docs_text.pop(doc_id, None)
+        self.records = [r for r in self.records if r.doc_id != doc_id]
+        self._texts = list(self._docs_text.values())
+        self.keyring.drop(doc_id)
+        try:
+            self.cloud.delete_document(doc_id)
+        except (AttributeError, FileNotFoundError):
+            pass
+        self.epoch += 1
+        self.index.version += 1
+
+        if not self._tf:                      # 全删光了：不必再建空索引
+            self.cloud.put_keyring(self.keyring.public_bundle())
+            return {"deleted": filename, "epoch": self.epoch, "empty": True}
+
+        self._rebuild_index()
+        self.finalized = False
+        info = self.finalize(model_path=model_path, user_keys_path=user_keys_path)
+        info["deleted"] = filename
+        return info
+
     # ------------------------------------------------------------ 授权
     def grant(self, user_address: str, kem_pub: str | None = None,
               doc_ids: List[str] | None = None) -> dict:
@@ -249,7 +286,7 @@ class DataOwner:
                 targets = doc_ids if doc_ids is not None else list(self.keyring.deks)
                 wrapped = self.keyring.wrap(user_address, kem_pub, targets)
                 self.cloud.put_keyring(self.keyring.public_bundle())
-                self.keyring.save(KEYS_DIR / "owner_keyring.json")
+                self.keyring.save(self.keys_dir / "owner_keyring.json")
 
         receipt = {"success": True, "events": [{"event": "AccessGranted(offchain)"}]}
         if self.client:
@@ -268,7 +305,7 @@ class DataOwner:
         removed = self.keyring.revoke(user_address, doc_ids)
         if removed:
             self.cloud.put_keyring(self.keyring.public_bundle())
-            self.keyring.save(KEYS_DIR / "owner_keyring.json")
+            self.keyring.save(self.keys_dir / "owner_keyring.json")
         self.kem_users.pop(user_address, None)
 
         receipt = {"success": True, "events": []}
@@ -283,5 +320,5 @@ class DataOwner:
         for address, pub in self.kem_users.items():
             self.keyring.wrap(address, pub, [doc_id])
         self.cloud.put_keyring(self.keyring.public_bundle())
-        self.keyring.save(KEYS_DIR / "owner_keyring.json")
+        self.keyring.save(self.keys_dir / "owner_keyring.json")
         return dek

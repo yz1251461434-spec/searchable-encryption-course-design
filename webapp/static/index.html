@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>可搜索加密 · 系统控制台</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="logo">SE</span>
+    <div>
+      <h1>AI 辅助关键词扩展的可搜索加密系统</h1>
+      <p class="sub">数据拥有者 / 数据使用者 / 云服务器 · 区块链结果验证</p>
+    </div>
+  </div>
+  <div class="status">
+    <span class="pill" id="pill-client">客户端 5101 · 待连接</span>
+    <span class="pill" id="pill-cloud">云端 5100 · 待连接</span>
+  </div>
+</header>
+
+<div class="shell">
+  <nav class="side">
+    <button class="nav active" data-view="search">检索</button>
+    <button class="nav" data-view="docs">文档管理</button>
+    <button class="nav" data-view="grant">授权</button>
+    <button class="nav" data-view="cloud">云端视角</button>
+    <button class="nav" data-view="ledger">账本与审计</button>
+    <div class="meta" id="meta"></div>
+  </nav>
+
+  <main>
+    <section class="view active" id="view-search">
+      <div class="card">
+        <div class="row">
+          <input id="q" placeholder="输入查询词，例如：糖尿病 / 逾期 / 反洗钱" autocomplete="off">
+          <select id="mode">
+            <option value="AND">组间 AND</option>
+            <option value="OR">组间 OR</option>
+          </select>
+          <select id="asuser"></select>
+          <button class="primary" id="btn-search">检索</button>
+        </div>
+        <p class="hint">查询词只在本地分词与扩展，发给云端的只有 HMAC 后的 tag（陷门）。</p>
+      </div>
+      <div id="search-out"></div>
+    </section>
+
+    <section class="view" id="view-docs">
+      <div class="card">
+        <div class="row between">
+          <h2>文档（明文只存在于客户端）</h2>
+          <button class="primary" id="btn-new">新增文档</button>
+        </div>
+        <p class="hint">每篇文档独立 DEK 加密后上传；云端只保存密文与哈希假名。</p>
+        <div id="doc-list" class="list"></div>
+      </div>
+      <div class="card hidden" id="editor">
+        <div class="row between">
+          <h2 id="editor-title">新增文档</h2>
+          <button class="ghost" id="btn-cancel">取消</button>
+        </div>
+        <input id="f-name" placeholder="文件名，例如 doc13_新病历.txt">
+        <textarea id="f-text" rows="8" placeholder="正文（中文，会自动分词建索引）"></textarea>
+        <div class="row end"><button class="primary" id="btn-save">保存并上链</button></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-grant">
+      <div class="card">
+        <div class="row between">
+          <h2>数据使用者</h2>
+          <button class="primary" id="btn-newuser">新建使用者</button>
+        </div>
+        <p class="hint">授权 = 链上登记 + 用该用户的 KEM 公钥封装指定文档的 DEK。未封装的文档会被检索到但解不开。</p>
+        <div id="user-list" class="list"></div>
+      </div>
+      <div class="card">
+        <h2>授权记录</h2>
+        <div id="grant-log" class="list"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-cloud">
+      <div class="card">
+        <h2>云端数据库里究竟有什么</h2>
+        <p class="hint">这一屏的数据直接来自云端进程（端口 5100），不经过客户端。</p>
+        <div id="cloud-stats" class="stats"></div>
+      </div>
+      <div class="card">
+        <div class="row between">
+          <h2>加密倒排索引（按 df 排序的样例）</h2>
+          <span class="hint">点击条目可看它命中了哪些文档</span>
+        </div>
+        <div id="kw-list" class="list mono"></div>
+        <div id="entry-detail"></div>
+      </div>
+    </section>
+
+    <section class="view" id="view-ledger">
+      <div class="card">
+        <div class="row between">
+          <h2>区块链账本</h2>
+          <button class="ghost" id="btn-verify-chain">校验链完整性</button>
+        </div>
+        <div id="chain-stats" class="stats"></div>
+        <div id="tx-list" class="list mono"></div>
+      </div>
+      <div class="card">
+        <h2>审计日志</h2>
+        <div class="row">
+          <button class="chip active" data-audit="cloud">云端</button>
+          <button class="chip" data-audit="client">客户端</button>
+        </div>
+        <div id="audit-list" class="list mono"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

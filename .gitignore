@@ -11,3 +11,9 @@ env/
 # IDE 本地配置（IDEA 由各人打开时自行生成）
 .idea/
 *.iml
+
+# 静态演示导出物（由 webapp/export_static.py 生成）
+deploy/
+
+# wrangler 本地缓存
+.wrangler/
