@@ -35,7 +35,12 @@ from ..config import LEXICON_PATH as DEFAULT_LEXICON
 
 class Tokenizer:
     def __init__(self, lexicon: Iterable[str] | None = None, max_word_len: int = 6,
-                 use_stopwords: bool = True):
+                 use_stopwords: bool = True,
+                 extra_files: Iterable[str | Path] | None = None):
+        """extra_files：额外词典（如 lexicon_mining 挖出的候选词），与主词典合并。
+
+        索引端与查询端必须传同一组 extra_files，否则陷门对不上。
+        """
         terms = set()
         path = DEFAULT_LEXICON
         if lexicon is None and path.exists():
@@ -43,6 +48,12 @@ class Tokenizer:
                          if t.strip() and not t.startswith("#"))
         elif lexicon is not None:
             terms.update(x.strip() for x in lexicon if x.strip())
+
+        for extra in (extra_files or []):
+            extra_path = Path(extra)
+            if extra_path.exists():
+                terms.update(t.strip() for t in extra_path.read_text(encoding="utf-8").splitlines()
+                             if t.strip() and not t.startswith("#"))
         self.lexicon: set[str] = {t.lower() for t in terms if t}
         self.max_word_len = max(1, max_word_len)
         self.use_stopwords = use_stopwords

@@ -18,8 +18,11 @@ import sys
 from pathlib import Path
 
 from se.chain.sim_chain import SimChain
+from se.chain.zk import proof_size
 from se.cloud import CloudServer
-from se.config import CORPUS_DIR, DATA_DIR, RUNTIME_DIR, Settings
+from se.config import CORPUS_DIR, DATA_DIR, KEYS_DIR, RUNTIME_DIR, Settings
+from se.index.compression import measure as measure_compression
+from se.index.lexicon_mining import load_corpus, mine
 from se.owner import DataOwner
 from se.user import DataUser
 
@@ -55,7 +58,7 @@ def build(settings: Settings) -> dict:
 
     user = DataUser.bootstrap(cloud, chain=chain, model_path=info["expansion_model"],
                               settings=settings)
-    grant = owner.grant(user.address)
+    grant = owner.grant(user.address, user.kem_pub)
     return {"chain": chain, "cloud": cloud, "owner": owner, "user": user,
             "records": records, "info": info, "grant": grant, "settings": settings}
 
@@ -164,6 +167,96 @@ def show_tamper(ctx: dict, query: str) -> None:
     print(f"  合约统计：{stats}")
 
 
+
+
+def show_kem(ctx: dict, query: str) -> None:
+    banner("⑦ 细粒度授权：每文档 KEM 封装（替代共享 K_file）")
+    owner, cloud, user = ctx["owner"], ctx["cloud"], ctx["user"]
+    info = ctx["info"]["kem"]
+    print(f"  拥有者侧 DEK 数 = {info.get('documents', 0)}（每篇文档一个独立随机密钥，不上云）")
+    print(f"  云上 capsule 数 = {cloud.keyring_stats()['capsules']}（密文形态，云解不开）")
+
+    docs = {r.filename: r.doc_id for r in owner.records}
+    limited = DataUser.bootstrap(
+        cloud, chain=ctx["chain"], keys_path=Path(ctx["info"]["user_keys"]),
+        signing_key_path=KEYS_DIR / "user2_chain.json", kem_key_path=KEYS_DIR / "user2_kem.json",
+        model_path=ctx["info"]["expansion_model"], settings=ctx["settings"], name="user-02")
+    allowed = [docs["doc01_内分泌门诊病历.txt"], docs["doc03_胰岛素用药说明.txt"]]
+    receipt = owner.grant(limited.address, limited.kem_pub, doc_ids=allowed)
+    print(f"  授权 user-02 仅 {len(allowed)} 篇（链上交易 success={receipt.get('success')}，"
+          f"封装 {receipt.get('wrapped_docs')} 份）")
+
+    result = limited.search(query, limit=10, submit_onchain=False)
+    print(f"  user-02 命中 {len(result['bundle']['hits'])} 篇，"
+          f"成功解密 {len(result['documents'])} 篇，被拒绝 {len(result['denied_docs'])} 篇")
+    for d in result["documents"]:
+        print(f"    ✓ 可解密：{d['filename']}")
+    print(f"    ✗ 其余 {len(result['denied_docs'])} 篇命中但拿不到 DEK——"
+          f"即使云把密文给它也解不开")
+
+
+def show_proof(ctx: dict, query: str) -> None:
+    banner("⑧ 链下证明、链上常数验证（O(1) 而非 O(n)）")
+    user = ctx["user"]
+    full = user.search(query, limit=2, onchain_mode="full")
+    proof = user.search(query, limit=2, onchain_mode="proof")
+    v_full, v_proof = full["verification"], proof["verification"]
+    print(f"  full  路径：链上重算整份倒排列表 → event="
+          f"{v_full['chain_receipt']['events'][0]['event']}，"
+          f"整轮耗时 {full['timing']['verify_ms']} ms")
+    print(f"  proof 路径：Pedersen 承诺 + Schnorr 打开证明 → event="
+          f"{v_proof['chain_receipt']['events'][0]['event']}，"
+          f"证明包 {v_proof['proof_bytes']} 字节，整轮耗时 {proof['timing']['verify_ms']} ms")
+    print(f"  链上验证成本 = 3 次标量乘（与命中数量无关）；"
+          f"本机纯 Python 实现偏慢，换成 libsecp256k1 后在毫秒以下")
+
+    bundle = v_proof["proof"] and proof["bundle"]
+    receipt = user.client.challenge_result(
+        bundle["request_id"], bundle["entries"], bundle["hits"],
+        bundle["mode"], bundle["groups"])
+    print(f"  欺诈挑战（诚实结果）：{receipt['events'][0]['event']}，fraud={receipt['return']}")
+
+
+def show_forward_secure(ctx: dict, query: str) -> None:
+    banner("⑨ 前向安全：索引更新后历史陷门失效")
+    owner, cloud, user = ctx["owner"], ctx["cloud"], ctx["user"]
+    old = user.trapdoor(query)
+    print(f"  更新前陷门：epoch={old['epoch']}，命中 {len(cloud.search(old)['hits'])} 篇")
+
+    target = "doc01_内分泌门诊病历.txt"
+    text = (CORPUS_DIR / target).read_text(encoding="utf-8") + "\n复诊：血糖控制达标，继续门冬胰岛素治疗。"
+    info = owner.update_document(target, text,
+                                 model_path=RUNTIME_DIR / "models" / "cooccurrence.json",
+                                 user_keys_path=RUNTIME_DIR / "keys" / "user_keys.json")
+    print(f"  更新 {target} → 索引代数 epoch={info['epoch']}，version={info['version']}，"
+          f"新根={info['root'][:16]}…")
+    try:
+        cloud.search(old)
+        print("  ✗ 旧陷门仍然可用（异常）")
+    except PermissionError as exc:
+        print(f"  ✓ 重放旧陷门被云拒绝：{str(exc)[:52]}…")
+
+    fresh = user.search(query, limit=3)
+    print(f"  新陷门：epoch={fresh['trapdoor']['epoch']}，命中 {len(fresh['bundle']['hits'])} 篇，"
+          f"验证 ok={fresh['verification']['ok']}")
+    print(f"  更新内容已生效：{'是' if any('复诊' in d['text'] for d in fresh['documents']) else '否'}")
+
+
+def show_compression_and_lexicon(ctx: dict) -> None:
+    banner("⑩ 索引压缩与词典自动挖掘")
+    stats = measure_compression(ctx["owner"].index.to_payload())
+    sizes = ctx["cloud"].index_sizes
+    print(f"  云端索引落盘：{sizes['raw']} → {sizes['stored']} 字节"
+          f"（{sizes['stored'] / max(1, sizes['raw']):.1%}，含 leaf 推导省略）")
+    print(f"  倒排层：{stats['posting_bytes_raw_est']} → {stats['posting_bytes_packed']} 字节，"
+          f"平均 {stats['bits_per_posting']} bit/条（差分 + Elias-Fano）")
+
+    from se.index.tokenizer import Tokenizer
+    cands = mine(load_corpus([CORPUS_DIR]), min_freq=2, top_k=12,
+                 existing=set(Tokenizer().lexicon))
+    print(f"  词典挖掘（频次 + 互信息 + 左右熵）新增候选 {len(cands)} 个："
+          f"{'、'.join(c.word for c in cands[:8])}…")
+
 def show_chain(ctx: dict) -> None:
     chain = ctx["chain"]
     banner("⑥ 账本完整性")
@@ -180,6 +273,8 @@ def main() -> None:
     parser.add_argument("--verify-mode", default="full", choices=["full", "digest"],
                         help="full=返回倒排列表可查完整性；digest=只返回摘要")
     parser.add_argument("--tamper", action="store_true", help="演示恶意云篡改检测")
+    parser.add_argument("--no-ext", action="store_true",
+                        help="跳过扩展能力演示（KEM/证明/前向安全/压缩）")
     parser.add_argument("--keep", action="store_true", help="保留 runtime 目录")
     args = parser.parse_args()
 
@@ -203,6 +298,11 @@ def main() -> None:
 
     if args.tamper:
         show_tamper(ctx, args.query)
+    if not args.no_ext:
+        show_kem(ctx, args.query)
+        show_proof(ctx, args.query)
+        show_forward_secure(ctx, args.query)
+        show_compression_and_lexicon(ctx)
     show_chain(ctx)
 
     banner("结束")

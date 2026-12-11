@@ -2,11 +2,14 @@
 
     python -X utf8 experiments/bench.py
 
-覆盖四组实验：
+覆盖七组实验：
   E1 索引规模与构建开销（文档数 4/8/12）
   E2 单次查询的耗时分解（陷门/云端/验证/解密）
   E3 AI 关键词扩展对召回率与准确率的影响
   E4 结果验证的安全有效性（三类篡改 + 未授权访问）
+  E5 索引压缩：差分编码 + Elias-Fano 的实际收益
+  E6 每文档 KEM 细粒度授权的粒度与开销
+  E7 链上验证成本：全量重算 vs 链下证明（O(n) → O(1)）
 """
 
 from __future__ import annotations
@@ -24,6 +27,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from se.cloud import CloudServer                                   # noqa: E402
 from se.config import CORPUS_DIR, Settings                          # noqa: E402
+from se.index import compression                                    # noqa: E402
 from se.index.tokenizer import Tokenizer                           # noqa: E402
 from tests.helpers import System                                   # noqa: E402
 
@@ -62,7 +66,9 @@ def experiment_scale(tmp_root: Path) -> list[dict]:
             "docs": len(docs),
             "keywords": payload["meta"]["keyword_count"],
             "build_ms": round(build_ms, 1),
-            "index_kb": round(len(json.dumps(payload)) / 1024, 1),
+            # 落盘体积：压缩后实际写盘字节（cloud.get_index 会自动解压，故不能直接量它）
+            "index_kb": round(system.cloud.index_sizes["stored"] / 1024, 1),
+            "index_raw_kb": round(system.cloud.index_sizes["raw"] / 1024, 1),
             "plain_kb": round(plain_bytes / 1024, 1),
             "cipher_kb": round(cipher_bytes / 1024, 1),
             "expansion": round((cipher_bytes - plain_bytes) / plain_bytes * 100, 1),
@@ -157,8 +163,101 @@ def experiment_security(tmp_root: Path) -> list[dict]:
     return rows
 
 
+# ---------------------------------------------------------------- E5
+def experiment_compression(tmp_root: Path) -> list[dict]:
+    """同一份索引，对比"逐条 JSON 原样存储"与"差分 + Elias-Fano 编码"。"""
+    rows = []
+    for n in (4, 8, 12):
+        docs = load_corpus(n)
+        system = System(tmp_root / f"cmp{n}", Settings(), docs, grant=False)
+        payload = system.cloud.get_index()          # 已解压的明文结构
+        m = compression.measure(payload)
+        rows.append({
+            "docs": len(docs),
+            "keywords": payload["meta"]["keyword_count"],
+            "postings": m["posting_pairs"],
+            "raw_kb": round(m["original_bytes"] / 1024, 1),
+            "packed_kb": round(m["compressed_bytes"] / 1024, 1),
+            "ratio": round((1 - m["ratio"]) * 100, 1),          # 节省百分比
+            "posting_raw_b": m["posting_bytes_raw_est"],
+            "posting_packed_b": m["posting_bytes_packed"],
+            "bits_per_posting": m["bits_per_posting"],
+        })
+    return rows
+
+
+# ---------------------------------------------------------------- E6
+def experiment_kem(tmp_root: Path) -> list[dict]:
+    """按文档封装 DEK：不同授权范围下，命中数 / 可解密数 / 被拒数如何变化。"""
+    docs = load_corpus()
+    system = System(tmp_root / "kem", Settings(), docs, grant=False)
+    owner, cloud = system.owner, system.cloud
+    all_ids = list(owner.keyring.deks.keys())
+    scopes = [
+        ("全部文档", None),
+        ("半数文档", all_ids[: len(all_ids) // 2]),
+        ("单篇文档", all_ids[:1]),
+    ]
+    rows = []
+    for label, doc_ids in scopes:
+        user = system.new_user(name=f"u_{label}")
+        receipt = owner.grant(user.address, user.kem_pub, doc_ids)
+        hits = decrypted = denied = 0
+        for query in QUERIES:
+            try:
+                res = user.search(query, limit=50)
+            except PermissionError:
+                continue
+            hits += len(res["bundle"]["hits"])
+            decrypted += len(res["documents"])
+            denied += len(res["denied_docs"])
+        rows.append({
+            "scope": label,
+            "wrapped": receipt.get("wrapped_docs", 0),
+            "total_docs": len(all_ids),
+            "hits": hits,
+            "decrypted": decrypted,
+            "denied": denied,
+            "deny_rate": round(denied / hits * 100, 1) if hits else 0.0,
+        })
+    ks = cloud.keyring_stats()
+    return {"rows": rows,
+            "capsules": ks["capsules"],
+            "documents": ks["documents"],
+            "users": len(rows)}
+
+
+# ---------------------------------------------------------------- E7
+def experiment_onchain(tmp_root: Path) -> list[dict]:
+    """链上验证成本：full 把整份倒排送上链重算（O(n)），proof 只送 O(1) 承诺证明。"""
+    docs = load_corpus()
+    rows = []
+    for mode in ("full", "proof"):
+        system = System(tmp_root / f"chain_{mode}", Settings(onchain_mode=mode), docs)
+        user, cloud = system.user, system.cloud
+        samples, loads, sizes = [], [], []
+        for _ in range(3):
+            bundle = cloud.search(user.trapdoor("糖尿病"), "full")
+            t0 = time.perf_counter()
+            res = user.verify(bundle, onchain_mode=mode)
+            samples.append((time.perf_counter() - t0) * 1000)
+            payload = res["proof"] if mode == "proof" else {
+                "entries": bundle["entries"], "hits": bundle["hits"]}
+            loads.append(len(json.dumps(payload, ensure_ascii=False).encode("utf-8")))
+            sizes.append(len(bundle["entries"]))
+            assert res["ok"], f"{mode} 模式校验失败：{res['reasons']}"
+        rows.append({
+            "mode": "链下证明 + 常数验证" if mode == "proof" else "链上全量重算",
+            "entries": round(statistics.mean(sizes), 1),
+            "verify_ms": round(statistics.mean(samples), 2),
+            "upload_kb": round(statistics.mean(loads) / 1024, 1),
+            "chain_work": "O(1)：3 次标量乘" if mode == "proof" else "O(n)：逐条重算列表摘要",
+        })
+    return rows
+
+
 # ---------------------------------------------------------------- 输出
-def to_markdown(scale, latency, expansion, security) -> str:
+def to_markdown(scale, latency, expansion, security, comp, kem, onchain) -> str:
     lines = [
         "# 实验数据（由 experiments/bench.py 自动生成）",
         "",
@@ -168,12 +267,12 @@ def to_markdown(scale, latency, expansion, security) -> str:
         "",
         "## E1 索引规模与构建开销",
         "",
-        "| 文档数 | 关键词条目 | 构建耗时(ms) | 索引大小(KB) | 明文(KB) | 密文(KB) | 密文膨胀 |",
-        "| --- | --- | --- | --- | --- | --- | --- |",
+        "| 文档数 | 关键词条目 | 构建耗时(ms) | 索引落盘(KB) | 索引未压缩(KB) | 明文(KB) | 密文(KB) | 密文膨胀 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for r in scale:
         lines.append(f"| {r['docs']} | {r['keywords']} | {r['build_ms']} | {r['index_kb']} | "
-                     f"{r['plain_kb']} | {r['cipher_kb']} | {r['expansion']}% |")
+                     f"{r['index_raw_kb']} | {r['plain_kb']} | {r['cipher_kb']} | {r['expansion']}% |")
 
     lines += [
         "",
@@ -207,6 +306,46 @@ def to_markdown(scale, latency, expansion, security) -> str:
     for r in security:
         lines.append(f"| {r['attack']} | {r['trials']} | {r['detected']} | "
                      f"{r['detected'] / r['trials'] * 100:.0f}% |")
+
+    lines += [
+        "",
+        "## E5 索引压缩（差分编码 + Elias-Fano）",
+        "",
+        "| 文档数 | 关键词条目 | 倒排条目数 | 原始(KB) | 压缩后(KB) | 体积节省 | 倒排原始(B) | 倒排压缩(B) | bit/条 |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for r in comp:
+        lines.append(f"| {r['docs']} | {r['keywords']} | {r['postings']} | {r['raw_kb']} | "
+                     f"{r['packed_kb']} | {r['ratio']}% | {r['posting_raw_b']} | "
+                     f"{r['posting_packed_b']} | {r['bits_per_posting']} |")
+
+    lines += [
+        "",
+        "## E6 每文档 KEM 细粒度授权",
+        "",
+        "同一批密文、同一组查询，只改变「授权范围」，观察命中与可解密的比例。",
+        "",
+        "| 授权范围 | 已封装文档 | 文档总数 | 检索命中 | 成功解密 | 缺少胶囊被拒 | 拒绝率 |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for r in kem["rows"]:
+        lines.append(f"| {r['scope']} | {r['wrapped']} | {r['total_docs']} | {r['hits']} | "
+                     f"{r['decrypted']} | {r['denied']} | {r['deny_rate']}% |")
+    lines.append("")
+    lines.append(f"> {kem['users']} 个受限用户共在云端留下 {kem['capsules']} 个胶囊"
+                 f"（{kem['documents']} 篇文档）。胶囊数与「授权文档数 × 用户数」成正比，"
+                 "与文档总量无关——这就是细粒度授权相对共享密钥的额外存储开销。")
+
+    lines += [
+        "",
+        "## E7 链上验证成本对比",
+        "",
+        "| 模式 | 平均倒排条目 | 客户端验证(ms) | 上链负载(KB) | 链上工作量 |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for r in onchain:
+        lines.append(f"| {r['mode']} | {r['entries']} | {r['verify_ms']} | "
+                     f"{r['upload_kb']} | {r['chain_work']} |")
     lines.append("")
     return "\n".join(lines)
 
@@ -222,10 +361,16 @@ def main() -> None:
         expansion = experiment_expansion(tmp_root)
         print("E4 安全验证实验…")
         security = experiment_security(tmp_root)
+        print("E5 索引压缩实验…")
+        comp = experiment_compression(tmp_root)
+        print("E6 KEM 粒度实验…")
+        kem = experiment_kem(tmp_root)
+        print("E7 链上验证成本实验…")
+        onchain = experiment_onchain(tmp_root)
     finally:
         shutil.rmtree(tmp_root, ignore_errors=True)
 
-    md = to_markdown(scale, latency, expansion, security)
+    md = to_markdown(scale, latency, expansion, security, comp, kem, onchain)
     out = Path(__file__).resolve().parent.parent / "docs" / "实验数据.md"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(md, encoding="utf-8")

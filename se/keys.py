@@ -109,6 +109,7 @@ class UserKeyBundle:
     index_version: int
     owner_address: str
     owner_name: str = ""
+    index_epoch: int = 0
 
     def to_dict(self) -> dict:
         return {
@@ -119,6 +120,7 @@ class UserKeyBundle:
             "index_version": self.index_version,
             "owner_address": self.owner_address,
             "owner_name": self.owner_name,
+            "index_epoch": self.index_epoch,
         }
 
     @classmethod
@@ -131,4 +133,5 @@ class UserKeyBundle:
             index_version=int(data["index_version"]),
             owner_address=data["owner_address"],
             owner_name=data.get("owner_name", ""),
+            index_epoch=int(data.get("index_epoch", 0)),
         )

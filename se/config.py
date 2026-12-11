@@ -27,6 +27,10 @@ class Settings:
     expansion_enabled: bool = True
     query_mode: str = "AND"             # AND / OR
     verify_mode: str = "full"           # full（返回倒排列表用于完整性校验）/ digest
+    kem_enabled: bool = True            # 每文档 KEM 细粒度授权（关闭则回退共享 K_file）
+    forward_secure: bool = True         # 索引密钥按 epoch 演进，抵抗历史陷门重放
+    onchain_mode: str = "full"          # full（链上重算）/ proof（链下证明 + 链上常数验证）
+    index_compress: bool = True         # 云端索引落盘时做差分+Elias-Fano 压缩
     extra: dict = field(default_factory=dict)
 
     def to_dict(self) -> dict:
@@ -38,5 +42,9 @@ class Settings:
             "expansion_enabled": self.expansion_enabled,
             "query_mode": self.query_mode,
             "verify_mode": self.verify_mode,
+            "kem_enabled": self.kem_enabled,
+            "forward_secure": self.forward_secure,
+            "onchain_mode": self.onchain_mode,
+            "index_compress": self.index_compress,
             "extra": self.extra,
         }

@@ -1,0 +1,35 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "测试：全部 53 项",
+      "type": "shell",
+      "command": "python -X utf8 -m unittest discover -s tests -t . -v",
+      "group": { "kind": "test", "isDefault": true },
+      "problemMatcher": [],
+      "options": { "cwd": "${workspaceFolder}" }
+    },
+    {
+      "label": "演示：端到端 + 篡改检测",
+      "type": "shell",
+      "command": "python -X utf8 demo.py --tamper",
+      "group": "build",
+      "problemMatcher": [],
+      "options": { "cwd": "${workspaceFolder}" }
+    },
+    {
+      "label": "实验：重新生成实验数据",
+      "type": "shell",
+      "command": "python -X utf8 experiments/bench.py",
+      "problemMatcher": [],
+      "options": { "cwd": "${workspaceFolder}" }
+    },
+    {
+      "label": "同步：提交并推送一次",
+      "type": "shell",
+      "command": "python -X utf8 sync.py --once",
+      "problemMatcher": [],
+      "options": { "cwd": "${workspaceFolder}" }
+    }
+  ]
+}

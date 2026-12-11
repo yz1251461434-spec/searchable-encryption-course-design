@@ -151,3 +151,35 @@ def verify(pub_hex: str, msg: bytes, sig: bytes) -> bool:
 
 def address_of(pub_hex: str) -> str:
     return "0x" + hashlib.sha256(b"\x01" + bytes.fromhex(pub_hex)).hexdigest()[:40]
+
+
+# ---------------------------------------------------------------- 公共群运算
+# KEM 与 Pedersen 承诺需要曲线加法/标量乘，这里把内部实现正式暴露出来，
+# 避免其它模块 import 下划线开头的私有函数。
+def point_mul(k: int, point: Point = G) -> Point:
+    return _mul(k % N, point)
+
+
+def point_add(p1: Point, p2: Point) -> Point:
+    return _add(p1, p2)
+
+
+def point_encode(pt: Tuple[int, int]) -> bytes:
+    return _encode_point(pt)
+
+
+def point_decode(data: bytes | str) -> Tuple[int, int]:
+    """64 字节（x||y）编码解码，并校验点确实在曲线上。"""
+    raw = bytes.fromhex(data) if isinstance(data, str) else data
+    if len(raw) != 64:
+        raise ValueError("公钥必须是 64 字节（x||y）")
+    x = int.from_bytes(raw[:32], "big")
+    y = int.from_bytes(raw[32:], "big")
+    if not (0 <= x < P and 0 <= y < P) or (y * y - (x * x * x + B)) % P != 0:
+        raise ValueError("点不在 secp256k1 曲线上")
+    return x, y
+
+
+def hash_to_scalar(data: bytes) -> int:
+    """把任意字节映射成 [1, N) 的标量（简化版 hash-to-curve 的标量部分）。"""
+    return int.from_bytes(hashlib.sha256(data).digest(), "big") % (N - 1) + 1

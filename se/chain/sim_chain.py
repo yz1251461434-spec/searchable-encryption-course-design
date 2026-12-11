@@ -216,10 +216,11 @@ class ChainClient:
 
     # ---------------- 合约方法 ----------------
     def commit_index(self, owner: str, root: str, version: int,
-                     doc_count: int, keyword_count: int) -> dict:
+                     doc_count: int, keyword_count: int, epoch: int = 0) -> dict:
         return self.submit("commitIndex", {
             "owner": owner, "root": root, "version": version,
             "doc_count": doc_count, "keyword_count": keyword_count,
+            "epoch": int(epoch),
         })
 
     def grant_access(self, owner: str, user: str) -> dict:
@@ -230,6 +231,21 @@ class ChainClient:
 
     def verify_result(self, payload: dict) -> dict:
         return self.submit("verifyResult", payload)
+
+    def submit_proof(self, owner: str, proof: dict) -> dict:
+        """O(1) 路径：把链下算好的结果承诺与打开证明提交上链。"""
+        return self.submit("submitProof", {"owner": owner, "proof": proof})
+
+    def challenge_result(self, request_id: str, entries: list, hits: list,
+                         mode: str = "AND", groups=None) -> dict:
+        """欺诈证明：争议时才上链重算。"""
+        args = {"request_id": request_id, "entries": entries, "hits": hits, "mode": mode}
+        if groups is not None:
+            args["groups"] = groups
+        return self.submit("challengeResult", args)
+
+    def proof_record(self, request_id: str) -> dict | None:
+        return self.call("getProof", {"request_id": request_id})
 
     def has_access(self, owner: str, user: str) -> bool:
         return bool(self.call("hasAccess", {"owner": owner, "user": user}))

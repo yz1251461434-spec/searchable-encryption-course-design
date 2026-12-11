@@ -20,6 +20,7 @@ from typing import Any, Dict
 
 from ..canon import digest
 from ..protocol import bundle_digest, recompute_hits, verify_entries
+from .zk import verify_result_proof
 
 
 class SearchIndexVerifier:
@@ -32,7 +33,10 @@ class SearchIndexVerifier:
             "indexes": {},          # owner -> 索引承诺
             "access": {},           # owner -> {user: True}
             "requests": {},         # request_id -> 验证记录
-            "stats": {"commits": 0, "verifications": 0, "verified": 0, "rejected": 0},
+            "proofs": {},           # request_id -> 承诺证明记录（O(1) 路径）
+            "challenge_window": 20, # 挑战窗口（区块数）
+            "stats": {"commits": 0, "verifications": 0, "verified": 0, "rejected": 0,
+                      "proofs": 0, "proofs_ok": 0, "challenges": 0, "frauds": 0},
             "_pending_height": 0,
         }
 
@@ -49,6 +53,8 @@ class SearchIndexVerifier:
             return state["requests"].get(args["request_id"])
         if method == "stats":
             return state["stats"]
+        if method == "getProof":
+            return state["proofs"].get(args["request_id"])
         if method == "listOwners":
             return sorted(state["indexes"])
         raise ValueError(f"未知的只读方法：{method}")
@@ -77,6 +83,7 @@ class SearchIndexVerifier:
             "version": version,
             "doc_count": int(args.get("doc_count", 0)),
             "keyword_count": int(args.get("keyword_count", 0)),
+            "epoch": int(args.get("epoch", 0)),
             "block": state["_pending_height"],
             "committer": sender,
         }
@@ -85,7 +92,8 @@ class SearchIndexVerifier:
                 "events": [{"event": "IndexCommitted", "owner": owner, "root": root,
                             "version": version,
                             "doc_count": int(args.get("doc_count", 0)),
-                            "keyword_count": int(args.get("keyword_count", 0))}]}
+                            "keyword_count": int(args.get("keyword_count", 0)),
+                            "epoch": int(args.get("epoch", 0))}]}
 
     # ---------------- 授权 ----------------
     def _grantAccess(self, state: dict, args: dict, sender: str) -> dict:
@@ -166,3 +174,97 @@ class SearchIndexVerifier:
                             "root": root, "result_count": len(hits),
                             "result_digest": digest(hits), "reasons": reasons,
                             "completeness_checked": completeness_checked}]}
+
+    # ---------------- 常数验证：承诺 + 打开证明（O(1)） ----------------
+    def _submitProof(self, state: dict, args: dict, sender: str) -> dict:
+        """链下算出结果承诺与打开证明，链上只做 O(1) 验证。
+
+        与 _verifyResult（重算整份倒排列表）形成两条路径：
+        - proof 路径：验证与结果规模无关，适合大索引；
+        - full 路径：逻辑最直接，适合审计/争议场景。
+        """
+        owner = args["owner"]
+        payload = dict(args.get("proof", {}))
+        request_id = str(payload.get("request_id", ""))
+        commit = state["indexes"].get(owner)
+        if not commit:
+            raise ValueError("该拥有者尚未提交索引承诺")
+        if not request_id:
+            raise ValueError("缺少 request_id")
+        if request_id in state["proofs"]:
+            raise ValueError("request_id 重复（防重放）")
+
+        reasons = []
+        if payload.get("root") != commit["root"]:
+            reasons.append("承诺绑定的索引根与链上承诺不一致")
+        if not verify_result_proof(payload):
+            reasons.append("承诺打开证明无效：提交方无法证明其知道承诺中的值")
+
+        ok = not reasons
+        state["proofs"][request_id] = {
+            "owner": owner,
+            "submitter": sender,
+            "root": payload.get("root"),
+            "commitment": payload.get("commitment"),
+            "value_digest": payload.get("value_digest"),
+            "result_count": int(payload.get("result_count", 0)),
+            "ok": ok,
+            "reasons": reasons,
+            "block": state["_pending_height"],
+            "challenged": False,
+            "fraud": False,
+        }
+        state["stats"]["proofs"] += 1
+        if ok:
+            state["stats"]["proofs_ok"] += 1
+        return {"return": ok,
+                "events": [{"event": "ResultProofAccepted" if ok else "ResultProofRejected",
+                            "request_id": request_id, "owner": owner,
+                            "result_count": int(payload.get("result_count", 0)),
+                            "reasons": reasons}]}
+
+    def _challengeResult(self, state: dict, args: dict, sender: str) -> dict:
+        """欺诈证明：挑战窗口内提交倒排列表，合约重算一次 O(n)。
+
+        只在争议时付出 O(n) 成本——这是"乐观验证"把常态成本压到 O(1) 的关键。
+        """
+        request_id = str(args["request_id"])
+        record = state["proofs"].get(request_id)
+        if not record:
+            raise ValueError("没有可挑战的证明记录")
+        if record["challenged"]:
+            raise ValueError("该请求已被挑战过")
+        window = int(state.get("challenge_window", 20))
+        if state["_pending_height"] - int(record["block"]) > window:
+            raise ValueError(f"挑战窗口已关闭（>{window} 个区块）")
+
+        entries = args.get("entries", [])
+        hits = sorted(args.get("hits", []))
+        mode = str(args.get("mode", "AND")).upper()
+        groups = args.get("groups")
+
+        ok_entries, entry_reasons = verify_entries(record["root"], entries)
+        expected = recompute_hits(entries, mode, groups)
+        fraud = False
+        reasons = list(entry_reasons)
+        if not ok_entries:
+            fraud = True
+        elif expected is None:
+            reasons.append("挑战方未提供足以重算的倒排列表")
+        elif expected != hits:
+            fraud = True
+            reasons.append(f"重算结果与承诺不一致：应 {len(expected)} 篇，承诺 {len(hits)} 篇")
+        elif digest(hits) != record.get("value_digest"):
+            fraud = True
+            reasons.append("重算摘要与承诺摘要不一致")
+
+        record["challenged"] = True
+        record["fraud"] = fraud
+        record["challenge_reasons"] = reasons
+        state["stats"]["challenges"] += 1
+        if fraud:
+            state["stats"]["frauds"] += 1
+        return {"return": fraud,
+                "events": [{"event": "FraudProven" if fraud else "ChallengeDismissed",
+                            "request_id": request_id, "challenger": sender,
+                            "reasons": reasons}]}

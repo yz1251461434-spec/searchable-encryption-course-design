@@ -57,8 +57,9 @@ class System:
         kp = KeyPair()
         self.user.address = kp.address
         self.user.client = ChainClient(self.chain, kp)
+        self.user.init_kem(self.base / "keys" / f"kem_{kp.address[:8]}.json")
         if grant:
-            self.owner.grant(self.user.address)
+            self.owner.grant(self.user.address, self.user.kem_pub)
 
     def _load_keys(self):
         return UserKeyBundle.from_dict(
@@ -78,4 +79,5 @@ class System:
         kp = KeyPair()
         user.address = kp.address
         user.client = ChainClient(self.chain, kp)
+        user.init_kem(self.base / "keys" / f"kem_{kp.address[:8]}.json")
         return user

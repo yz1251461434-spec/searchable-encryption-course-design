@@ -7,3 +7,7 @@ __pycache__/
 .pytest_cache/
 .venv/
 env/
+
+# IDE 本地配置（IDEA 由各人打开时自行生成）
+.idea/
+*.iml

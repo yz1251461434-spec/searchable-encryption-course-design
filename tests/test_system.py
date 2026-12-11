@@ -73,7 +73,7 @@ class TestAccessControl(SystemTestBase):
 
     def test_grant_then_revoke(self):
         intruder = self.sys.new_user()
-        self.sys.owner.grant(intruder.address)
+        self.sys.owner.grant(intruder.address, intruder.kem_pub)
         self.assertTrue(intruder.search("糖尿病")["verification"]["ok"])
         self.sys.owner.revoke(intruder.address)
         with self.assertRaises(PermissionError):

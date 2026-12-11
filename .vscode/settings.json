@@ -1,0 +1,33 @@
+{
+  // 本工程大量中文文件名与中文语料：强制 UTF-8，避免 Windows 默认 GBK 打开乱码
+  "files.encoding": "utf8",
+  "files.autoGuessEncoding": false,
+  "files.eol": "\n",
+  "files.trimTrailingWhitespace": true,
+  "files.insertFinalNewline": true,
+
+  // 终端里也让 Python 用 UTF-8（等价于命令行加 -X utf8）
+  "terminal.integrated.env.windows": {
+    "PYTHONUTF8": "1",
+    "PYTHONIOENCODING": "utf-8"
+  },
+
+  // 运行产物不参与搜索/索引
+  "files.exclude": {
+    "**/__pycache__": true,
+    "**/*.pyc": true
+  },
+  "search.exclude": {
+    "runtime/": true
+  },
+  "python.analysis.exclude": ["runtime"],
+
+  // 让 import se.xxx 在项目根目录下能被解析
+  "python.analysis.extraPaths": ["."],
+  "python.terminal.executeInFileDir": false,
+
+  // 测试用标准库 unittest（无需安装 pytest）
+  "python.testing.unittestEnabled": true,
+  "python.testing.unittestArgs": ["-v", "-s", "./tests", "-t", "."],
+  "python.testing.pytestEnabled": false
+}

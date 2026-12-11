@@ -28,11 +28,29 @@ from typing import Dict, Iterable, List, Sequence, Tuple
 
 from ..canon import dumps
 from ..crypto.merkle import MerkleTree, verify_proof
+from ..crypto.primitives import hkdf
 
 
 # ---------------------------------------------------------------- 基本函数
-def keyword_tag(k_idx: bytes, term: str) -> str:
-    return hmac.new(k_idx, ("kw:" + term).encode("utf-8"), hashlib.sha256).digest()[:16].hex()
+def epoch_key(k_idx: bytes, epoch: int) -> bytes:
+    """前向安全的索引密钥链：K_0 = K_idx，K_{t+1} = HKDF(K_t, "fs/next")。
+
+    单向性保证：拿到 K_t 推不出 K_{t-1}（HKDF 是单向的），所以索引更新到
+    第 t 代后，用第 t-1 代密钥生成的旧陷门再也算不出当前 tag；同时拥有者
+    可以**丢弃**旧代密钥，即使日后被攻破也解不出历史陷门（前向安全）。
+    """
+    if epoch <= 0:
+        return k_idx
+    key = k_idx
+    for _ in range(int(epoch)):
+        key = hkdf(key, b"", b"se-v1/fs/next", 32)
+    return key
+
+
+def keyword_tag(k_idx: bytes, term: str, epoch: int = 0) -> str:
+    """关键词陷门标签。epoch > 0 时使用该代密钥（前向安全模式）。"""
+    key = epoch_key(k_idx, epoch) if epoch else k_idx
+    return hmac.new(key, ("kw:" + term).encode("utf-8"), hashlib.sha256).digest()[:16].hex()
 
 
 def doc_pseudonym(k_docid: bytes, name: str) -> str:
@@ -53,6 +71,7 @@ def leaf_payload(tag: str, df: int, list_hash: str) -> bytes:
 class EncryptedInvertedIndex:
     k_idx: bytes
     version: int = 1
+    epoch: int = 0                      # 前向安全代数（0 表示未启用）
     entries: Dict[str, dict] = field(default_factory=dict)
     root: str = ""
     meta: dict = field(default_factory=dict)
@@ -92,22 +111,32 @@ class EncryptedInvertedIndex:
             "keyword_count": len(tags),
             "doc_count": len({d for e in self.entries.values() for d in e["docs"]}),
             "version": self.version,
+            "epoch": self.epoch,
         }
         return self.to_payload()
 
     # ---------------- 序列化 ----------------
-    def to_payload(self) -> dict:
-        return {
+    def to_payload(self, compress: bool = False) -> dict:
+        base = {
             "version": self.version,
+            "epoch": self.epoch,
             "root": self.root,
             "entries": self.entries,
             "leaf_order": sorted(self.entries),
             "meta": self.meta,
         }
+        if compress:
+            from .compression import compress_payload
+            return compress_payload(base)
+        return base
 
     @classmethod
     def from_payload(cls, payload: dict, k_idx: bytes = b"") -> "EncryptedInvertedIndex":
-        idx = cls(k_idx=k_idx, version=int(payload.get("version", 1)))
+        if payload.get("compressed"):                     # 落盘前压过，读时还原
+            from .compression import decompress_payload
+            payload = decompress_payload(payload)
+        idx = cls(k_idx=k_idx, version=int(payload.get("version", 1)),
+                  epoch=int(payload.get("epoch", 0)))
         idx.entries = payload["entries"]
         idx.root = payload["root"]
         idx.meta = payload.get("meta", {})
