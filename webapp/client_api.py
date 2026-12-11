@@ -211,6 +211,14 @@ def doc_rows() -> list[dict]:
     return out
 
 
+@router.get("/api/health")
+def health(req):
+    return {"ok": True, "role": "client", "owner": vault.owner_address,
+            "documents": cdb.scalar("SELECT COUNT(*) FROM documents_plain", default=0),
+            "users": cdb.scalar("SELECT COUNT(*) FROM users", default=0),
+            "cloud": vault.cloud.base}
+
+
 @router.get("/api/session")
 def session(req):
     cloud = vault.cloud.summary()
@@ -234,6 +242,13 @@ def session(req):
                      "index_compress": SETTINGS.index_compress,
                      "expansion_enabled": SETTINGS.expansion_enabled},
     }
+
+
+@router.get("/api/pipeline")
+def pipeline_spec(req):
+    """页面「过程可视化」的数据源：步骤定义 + 每一步正在跑的真实源码。"""
+    from webapp.pipeline import describe
+    return describe(req.q("flow") or "search")
 
 
 @router.get(r"/api/docs/(?P<doc_id>[0-9a-f]+)")

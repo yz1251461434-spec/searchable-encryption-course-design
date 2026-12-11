@@ -22,16 +22,15 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 CLIENT = "http://127.0.0.1:5101"
 CLOUD = "http://127.0.0.1:5100"
-QUERIES = ["糖尿病", "视网膜病变", "血糖", "逾期", "反洗钱", "欺诈交易"]
+# 与前端 index.html/quick 按钮保持一致：静态版里点这些词一定能回放出结果
+QUERIES = ["糖尿病", "视网膜病变", "反洗钱", "逾期", "欺诈交易", "血压"]
 
 BANNER = """
-<div style="position:fixed;left:0;right:0;top:0;z-index:100;padding:7px 16px;
-  background:#fffbeb;border-bottom:1px solid #fde68a;color:#92400e;font-size:12.5px;
-  text-align:center">
-  在线演示版 · 数据是真实运行的快照（只读）。要新增/修改/授权，请在本地运行
+<div style="padding:7px 16px; background:#fffbeb; border-bottom:1px solid #fde68a;
+  color:#92400e; font-size:12.5px; text-align:center; line-height:1.5">
+  在线演示版 · 数据是真实运行的快照（只读）。链路与代码可以逐步骤点开；要新增/修改/授权，请在本地运行
   <code>python -X utf8 webapp/server.py</code>
 </div>
-<style>body{padding-top:34px}</style>
 """
 
 
@@ -76,6 +75,12 @@ def main() -> int:
 
     print("录制会话与检索…")
     cases["GET /api/session"] = session
+
+    # 过程可视化用的流水线定义 + 真实源码（inspect 抽取），两条都要录
+    print("录制流水线代码…")
+    for flow in ("search", "ingest"):
+        cases[f"GET /api/pipeline?flow={flow}"] = get(CLIENT, f"/api/pipeline?flow={flow}")
+        print(f"  · {flow}")
 
     for query in QUERIES:
         body = {"query": query, "mode": "AND", "user": user, "limit": 6}

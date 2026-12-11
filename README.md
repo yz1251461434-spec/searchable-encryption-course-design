@@ -5,7 +5,7 @@
 基于链上索引承诺做 Merkle 证明校验与完整性重算。
 
 - 纯 Python 标准库实现，**零第三方依赖**（`clone` 下来即可运行）
-- 115 个单元/集成测试，覆盖密码学向量、索引语义、篡改检测、链上审计、五个扩展方向
+- 122 个单元/集成测试，覆盖密码学向量、索引语义、篡改检测、链上审计、五个扩展方向
 - 配套 Solidity 合约 `contracts/SearchIndexVerifier.sol` 作为上链部署参考（含 O(1) 证明路径）
 - 五个进阶扩展全部落地：每文档 KEM 细粒度授权、前向安全 SSE、链下证明 + 链上常数验证、
   领域词典自动挖掘、索引压缩，详见 [docs/扩展设计.md](docs/扩展设计.md)
@@ -23,7 +23,7 @@ python demo.py --no-ext            # 只看原始设计（跳过扩展演示）
 python demo.py --tamper            # 追加恶意云三类篡改检测
 python demo.py --query "视网膜病变 治疗" --mode AND
 python demo.py --no-expansion      # 关闭 AI 扩展做对照
-python -m unittest discover -s tests -t .    # 115 个测试
+python -m unittest discover -s tests -t .    # 122 个测试
 python -X utf8 experiments/bench.py          # 生成 docs/实验数据.md（E1~E7）
 python -X utf8 -m se.index.lexicon_mining --merge   # 语料挖掘新词并并入词典
 python sync.py                               # 自动同步：保存即提交并推送
@@ -73,11 +73,12 @@ ai-se-blockchain/
 ├── data/                      领域词典、自动挖掘词典、同义词表、12 篇中英混排语料
 ├── demo.py                    端到端演示（10 段）
 ├── experiments/bench.py       七组实验（E1~E7），输出 docs/实验数据.md
-├── webapp/                    Web 应用：SQLite + 双服务 + 前端页面
-├── tests/                     115 个测试
+├── webapp/                    Web 应用：SQLite + 双服务 + 前端页面（含过程可视化）
+├── tests/                     122 个测试
 ├── docs/分工与模块设计.md      三人分工、模块契约、Git 流程、里程碑
 ├── docs/扩展设计.md            五个扩展的机制、数据、取舍与诚实局限
 ├── docs/开发日志.md            过程记录：时间线、关键决策、问题与对策、可复现命令
+├── docs/Web应用.md             数据库模型、接口清单、信任边界、过程可视化
 └── runtime/                   运行产物（密钥、密文、链数据；已 gitignore）
 ```
 
@@ -303,6 +304,11 @@ python -X utf8 webapp/server.py     # 自动打开 http://127.0.0.1:5101/
 
 页面包含：检索（含扩展分组、被拒文档、三重校验回执）、文档新增/编辑/删除、
 按文档授权与撤销、云端视角（tag 列表 + 倒排明细）、账本与双份审计。
+
+**过程可视化**：检索页与文档页右侧常驻「执行链路」面板，11 步（入库 7 步）逐节点亮，
+阶段耗时直接取自 `DataUser.search` 的分段计时；点任一步骤就显示**该步正在运行的真实源码**
+（`webapp/pipeline.py` 用 `inspect` 从 `se/` 抽取，带文件行号、可复制）。
+改了实现，页面上的代码跟着变，不存在"文档与代码脱节"。
 
 细节、数据模型与接口清单见 **[docs/Web应用.md](docs/Web应用.md)**。
 

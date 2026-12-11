@@ -17,3 +17,6 @@ deploy/
 
 # wrangler 本地缓存
 .wrangler/
+
+# 界面截图与调试脚本（本地验证用）
+.shots/

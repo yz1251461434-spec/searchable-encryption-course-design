@@ -109,6 +109,7 @@ python -X utf8 -m webapp.client_api    # 客户端
 | POST | `/api/grant` | 按文档授权（`doc_ids` 省略=全部） |
 | POST | `/api/revoke` | 撤销（删胶囊 + 链上撤权） |
 | GET | `/api/grants` | 授权记录 + 胶囊统计 |
+| GET | `/api/pipeline?flow=search\|ingest` | **过程可视化**：步骤定义 + 每步真实源码（见第九节） |
 | GET | `/api/audit` | 客户端审计 |
 | GET | `/api/ledger` | 账本（代理到云端） |
 
@@ -197,3 +198,77 @@ python -X utf8 -m unittest tests.test_webapp_store -v   # 8 项存储层测试
    Diana/Sophos 的分块方案能降到 O(新增词)，属后续工作。
 5. **页面是只读快照发布版**。`webapp/export_static.py` 导出的静态版不含后端，
    写操作会被拦下并提示"演示版只读"。
+
+---
+
+## 九、过程可视化：走到哪一步、跑的是哪段代码
+
+页面上有两块常驻的「执行链路」面板（检索页在右侧，文档页在右侧），它不是示意图，
+而是**由后端从仓库里实时抽出来的真实步骤与源码**。
+
+### 9.1 数据从哪来
+
+`webapp/pipeline.py` 声明两条流水线的步骤清单，每步只写一个符号引用：
+
+```python
+{"id": "trapdoor", "stage": "客户端", "title": "生成陷门",
+ "ref": "se/user.py:DataUser.trapdoor_with_plan", "out": "陷门 JSON"}
+```
+
+取源码时不用手抄，走 `inspect`：
+
+```python
+obj = _resolve("se/user.py:DataUser.trapdoor_with_plan")   # import 模块 → 取类 → 取方法
+lines, start = inspect.getsourcelines(obj)                  # 真实行号
+text = textwrap.dedent("".join(lines))
+```
+
+所以**改了 `se/` 下的实现，页面上的代码会跟着变**，不存在"文档和代码对不上"。
+这也是答辩时最容易被追问的点：屏幕上那几十行确实是系统正在跑的代码。
+
+### 9.2 检索链路（11 步，4 个阶段）
+
+| 阶段 | 步骤 | 真实实现 |
+| --- | --- | --- |
+| 客户端 | 本地分词 | `se/index/tokenizer.py:Tokenizer.tokenize` |
+| 客户端 | AI 关键词扩展 | `se/expansion/pipeline.py:ExpansionPipeline.expand` |
+| 客户端 | 生成陷门 | `se/user.py:DataUser.trapdoor_with_plan` |
+| 客户端 | HMAC 派生 tag | `se/index/inverted_index.py:keyword_tag` |
+| 云端 | 云端匹配 | `se/cloud.py:CloudServer.search` |
+| 云端 | 打包应答与证明 | `se/index/inverted_index.py:EncryptedInvertedIndex.proof_bundle` |
+| 验证 | 条目摘要自洽 | `se/protocol.py:verify_entries` |
+| 验证 | 链下完整性重算 | `se/protocol.py:recompute_hits` |
+| 验证 | 链上回执 | `se/chain/contract.py:SearchIndexVerifier._verifyResult` |
+| 解密 | KEM 开封 | `se/crypto/kem.py:decapsulate` |
+| 解密 | 解密正文 | `se/crypto/primitives.py:unseal` |
+
+入库链路 7 步：分词与词频 → 生成每文档 DEK → 加密正文 → 文件名假名化 → 上传密文
+→ 写入加密倒排索引 → 索引承诺上链。
+
+### 9.3 时间是怎么标的
+
+**只有阶段级耗时是真的**（来自 `DataUser.search` 里 `t4 - t0` 的分段计时），界面把它
+标在阶段标题右侧：`客户端 2.0 ms / 云端 19.4 ms / 验证 102 ms / 解密 396 ms`。
+阶段内各步骤共用这段时间，所以步骤行只显示状态，不编造单步毫秒数——这一点在报告里
+要写清楚，别让老师以为每步都独立计时。
+
+动画是按真实阶段耗时等比放慢重放的（约 1.5 s 走完），用来让观众看清顺序，不改变数据。
+
+### 9.4 代码面板的两个细节
+
+- 语法高亮是手写的 Python 扫描器（`tokenizePython`），先产出 token 再按行重排，
+  所以跨行三引号字符串也能正确分行；不引 Prism/Highlight.js，保持零外部依赖、离线可用。
+- 代码是深色块（GitHub Dark 配色），行号与源码行号一致（`step.line` 起），
+  顶部显示 `文件:行号 · 行数`，右上角可一键复制。
+
+### 9.5 演示时怎么用
+
+```bash
+python -X utf8 webapp/server.py              # 打开 http://127.0.0.1:5101/
+# 也可直接带参数进入某个状态：
+#   /?q=糖尿病                 自动检索并播放链路
+#   /?q=糖尿病&step=recompute  直接打开"链下完整性重算"的源码
+#   /?view=cloud               直接落到云端视角
+```
+
+在页面上点任一步骤 → 右侧切到「代码」页签，显示该步真实实现；点「链路」页签回到流程。

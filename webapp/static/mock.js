@@ -25,12 +25,13 @@ window.fetch = async (input, init = {}) => {
 
   let key = keyOf(method, u.pathname + (u.search || ''), body);
   let payload = SNAPSHOT.cases[key];
+  let status = 200;
 
-  if (!payload && method !== 'GET') payload = READONLY_HINT;
-  if (!payload) payload = { error: '演示版未收录这条应答，请本地运行完整服务' };
+  if (!payload && method !== 'GET') { payload = READONLY_HINT; status = 400; }
+  if (!payload) { payload = { error: '演示版未收录这条应答，请本地运行完整服务' }; status = 404; }
 
   return new Response(JSON.stringify(payload), {
-    status: 200,
+    status,
     headers: { 'Content-Type': 'application/json; charset=utf-8' },
   });
 };

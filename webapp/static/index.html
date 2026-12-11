@@ -7,118 +7,352 @@
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<header class="topbar">
-  <div class="brand">
-    <span class="logo">SE</span>
-    <div>
-      <h1>AI 辅助关键词扩展的可搜索加密系统</h1>
-      <p class="sub">数据拥有者 / 数据使用者 / 云服务器 · 区块链结果验证</p>
+
+<svg class="sprite" aria-hidden="true"><defs>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M17 4l3 3M15 6l3 3"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.4-8 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 17.5 18z"/></symbol>
+  <symbol id="i-chain" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 0l2-2a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-2 2a5 5 0 0 0 7 7l1-1"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.4 8-8 9-4.6-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 13l4.5 4.5L19 7"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.5"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L20 8l-4-4L4 16z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v4h-4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 1.5"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+  <symbol id="i-box" viewBox="0 0 24 24"><path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8.5 10V7a3.5 3.5 0 0 1 7 0v3"/></symbol>
+</defs></svg>
+
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo"><svg class="ic"><use href="#i-shield"/></svg></div>
+      <div class="brand-txt">
+        <strong>CryptSearch</strong>
+        <span>可搜索加密控制台</span>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <p class="nav-group">工作台</p>
+      <button class="nav-item is-active" data-view="search">
+        <svg class="ic"><use href="#i-search"/></svg><span>检索</span>
+      </button>
+      <button class="nav-item" data-view="docs">
+        <svg class="ic"><use href="#i-file"/></svg><span>文档管理</span>
+        <em class="nav-badge" id="badge-docs">–</em>
+      </button>
+
+      <p class="nav-group">数据与权限</p>
+      <button class="nav-item" data-view="grant">
+        <svg class="ic"><use href="#i-key"/></svg><span>授权</span>
+        <em class="nav-badge" id="badge-users">–</em>
+      </button>
+      <button class="nav-item" data-view="cloud">
+        <svg class="ic"><use href="#i-cloud"/></svg><span>云端视角</span>
+      </button>
+
+      <p class="nav-group">系统</p>
+      <button class="nav-item" data-view="ledger">
+        <svg class="ic"><use href="#i-chain"/></svg><span>账本与审计</span>
+      </button>
+    </nav>
+
+    <div class="side-card" id="meta">
+      <div class="side-card-h"><span class="pulse"></span>运行状态</div>
+      <div class="side-card-b"><span class="skel"></span></div>
+    </div>
+  </aside>
+
+  <div class="work">
+    <header class="topbar">
+      <div class="topbar-l">
+        <h1 id="page-title">检索</h1>
+        <p id="page-sub">查询词在本地完成分词与扩展，发给云端的只有 HMAC tag</p>
+      </div>
+      <div class="topbar-r">
+        <span class="pill" id="pill-client"><i class="dot"></i>客户端 5101</span>
+        <span class="pill" id="pill-cloud"><i class="dot"></i>云端 5100</span>
+      </div>
+    </header>
+
+    <div class="scroll">
+
+      <!-- ============================================================ 检索 -->
+      <section class="view is-active" id="view-search">
+        <div class="split">
+          <div class="col-main">
+            <div class="card search-card">
+              <div class="searchbar">
+                <svg class="ic search-ic"><use href="#i-search"/></svg>
+                <input id="q" placeholder="输入查询词，按 Enter 检索" autocomplete="off" spellcheck="false">
+                <div class="segmented" id="mode">
+                  <button class="seg is-active" data-mode="AND" title="每个扩展组都要命中">组间 AND</button>
+                  <button class="seg" data-mode="OR" title="任一组命中即可">组间 OR</button>
+                </div>
+                <select id="asuser" title="以哪个数据使用者的身份检索"></select>
+                <button class="btn btn-primary" id="btn-search">检索</button>
+              </div>
+              <div class="search-foot">
+                <span class="hint">本地分词 → AI 扩展 → HMAC 陷门 → 云端匹配 → 三重校验 → 解密</span>
+                <div class="quick" id="quick"></div>
+              </div>
+            </div>
+
+            <div id="search-out">
+              <div class="card empty-state">
+                <svg class="ic empty-ic"><use href="#i-search"/></svg>
+                <h3>还没有检索</h3>
+                <p>输入关键词开始，或点上面的示例词。右侧会实时显示这条链路走到了第几步、执行了哪段代码。</p>
+              </div>
+            </div>
+          </div>
+
+          <aside class="rail" id="rail-search">
+            <div class="rail-head">
+              <div>
+                <h2>执行链路</h2>
+                <p id="rail-sub">检索过程的真实步骤与源码</p>
+              </div>
+              <div class="rail-tabs" id="rail-tabs">
+                <button class="rtab is-active" data-tab="flow">链路</button>
+                <button class="rtab" data-tab="code">代码</button>
+              </div>
+            </div>
+            <div class="rail-body">
+              <div class="pane is-active" id="pane-flow"><div class="flow"></div></div>
+              <div class="pane" id="pane-code">
+                <div class="code-head">
+                  <svg class="ic"><use href="#i-code"/></svg>
+                  <div class="code-head-txt">
+                    <strong id="code-title">选择左侧任一步骤</strong>
+                    <span id="code-meta">查看该步骤正在运行的真实源码</span>
+                  </div>
+                  <button class="btn btn-ghost btn-xs" id="btn-copy-code" title="复制这段代码">复制</button>
+                </div>
+                <pre class="code" id="code-body"><code>// 点「链路」里的任一步骤，这里会显示 se/ 下对应的真实实现</code></pre>
+              </div>
+            </div>
+            <div class="rail-foot" id="rail-foot">每一步都可点击，查看它对应的源码与产物</div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ============================================================ 文档 -->
+      <section class="view" id="view-docs">
+        <div class="split">
+          <div class="col-main">
+            <div class="card">
+              <div class="card-h">
+                <div>
+                  <h2>文档</h2>
+                  <p>明文只存在客户端；云端只有密文与哈希假名</p>
+                </div>
+                <button class="btn btn-primary" id="btn-new"><svg class="ic"><use href="#i-plus"/></svg>新增文档</button>
+              </div>
+              <div class="table-wrap">
+                <table class="table">
+                  <thead><tr>
+                    <th>文件名</th><th>docId</th><th class="num">词条</th><th class="num">密文</th><th class="act">操作</th>
+                  </tr></thead>
+                  <tbody id="doc-list"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <aside class="rail" id="rail-ingest">
+            <div class="rail-head">
+              <div>
+                <h2>入库链路</h2>
+                <p id="rail-ingest-sub">保存一篇文档时会依次执行这些步骤</p>
+              </div>
+              <div class="rail-tabs" id="rail-ingest-tabs">
+                <button class="rtab is-active" data-tab="flow">链路</button>
+                <button class="rtab" data-tab="code">代码</button>
+              </div>
+            </div>
+            <div class="rail-body">
+              <div class="pane is-active" id="pane-ingest-flow"><div class="flow"></div></div>
+              <div class="pane" id="pane-ingest-code">
+                <div class="code-head">
+                  <svg class="ic"><use href="#i-code"/></svg>
+                  <div class="code-head-txt">
+                    <strong id="code2-title">选择任一步骤</strong>
+                    <span id="code2-meta">查看该步骤正在运行的真实源码</span>
+                  </div>
+                  <button class="btn btn-ghost btn-xs" id="btn-copy-code2" title="复制这段代码">复制</button>
+                </div>
+                <pre class="code" id="code2-body"><code>// 点「链路」里的任一步骤</code></pre>
+              </div>
+            </div>
+            <div class="rail-foot">上传 = 分词 → 每文档 DEK → 加密 → 假名化 → 入库 → 建索引 → 上链</div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ============================================================ 授权 -->
+      <section class="view" id="view-grant">
+        <div class="card">
+          <div class="card-h">
+            <div>
+              <h2>数据使用者</h2>
+              <p>授权 = 链上登记 + 用对方 KEM 公钥封装指定文档的 DEK</p>
+            </div>
+            <button class="btn btn-primary" id="btn-newuser"><svg class="ic"><use href="#i-plus"/></svg>新建使用者</button>
+          </div>
+          <div class="user-grid" id="user-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-h">
+            <div><h2>授权记录</h2><p>撤销只删除胶囊与链上权限；已下发的旧胶囊无法收回</p></div>
+          </div>
+          <div class="table-wrap">
+            <table class="table">
+              <thead><tr><th>使用者</th><th>范围</th><th>时间</th><th>状态</th></tr></thead>
+              <tbody id="grant-log"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============================================================ 云端 -->
+      <section class="view" id="view-cloud">
+        <div class="card">
+          <div class="card-h">
+            <div>
+              <h2>云端数据库里究竟有什么</h2>
+              <p>这一屏直接来自云端进程（5100），不经过客户端</p>
+            </div>
+            <button class="btn btn-secondary" id="btn-refresh-cloud"><svg class="ic"><use href="#i-refresh"/></svg>刷新</button>
+          </div>
+          <div class="stats" id="cloud-stats"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-h">
+            <div><h2>加密倒排索引</h2><p id="kw-summary">按 df 排序的样例；点任意条目看它命中了哪些文档</p></div>
+          </div>
+          <div class="table-wrap">
+            <table class="table" id="kw-table">
+              <thead><tr><th>tag（HMAC 后）</th><th class="num">df</th><th class="num">epoch</th><th class="act">操作</th></tr></thead>
+              <tbody id="kw-list"></tbody>
+            </table>
+          </div>
+          <div id="entry-detail"></div>
+        </div>
+      </section>
+
+      <!-- ============================================================ 账本 -->
+      <section class="view" id="view-ledger">
+        <div class="card">
+          <div class="card-h">
+            <div><h2>区块链账本</h2><p id="tx-summary">每次检索、授权、索引提交都留下签名交易</p></div>
+            <button class="btn btn-secondary" id="btn-verify-chain"><svg class="ic"><use href="#i-shield"/></svg>校验链完整性</button>
+          </div>
+          <div class="stats" id="chain-stats"></div>
+          <div class="table-wrap">
+            <table class="table" id="tx-table">
+              <thead><tr><th>方法</th><th class="num">区块</th><th>发起方</th><th>结果</th></tr></thead>
+              <tbody id="tx-list"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-h">
+            <div><h2>审计日志</h2><p id="audit-summary">同一件事在两侧各留一份记录</p></div>
+            <div class="segmented" id="audit-tabs">
+              <button class="seg is-active" data-audit="cloud">云端</button>
+              <button class="seg" data-audit="client">客户端</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="table" id="audit-table">
+              <thead><tr><th>动作</th><th>对象</th><th>时间</th><th>结果</th></tr></thead>
+              <tbody id="audit-list"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
     </div>
   </div>
-  <div class="status">
-    <span class="pill" id="pill-client">客户端 5101 · 待连接</span>
-    <span class="pill" id="pill-cloud">云端 5100 · 待连接</span>
-  </div>
-</header>
-
-<div class="shell">
-  <nav class="side">
-    <button class="nav active" data-view="search">检索</button>
-    <button class="nav" data-view="docs">文档管理</button>
-    <button class="nav" data-view="grant">授权</button>
-    <button class="nav" data-view="cloud">云端视角</button>
-    <button class="nav" data-view="ledger">账本与审计</button>
-    <div class="meta" id="meta"></div>
-  </nav>
-
-  <main>
-    <section class="view active" id="view-search">
-      <div class="card">
-        <div class="row">
-          <input id="q" placeholder="输入查询词，例如：糖尿病 / 逾期 / 反洗钱" autocomplete="off">
-          <select id="mode">
-            <option value="AND">组间 AND</option>
-            <option value="OR">组间 OR</option>
-          </select>
-          <select id="asuser"></select>
-          <button class="primary" id="btn-search">检索</button>
-        </div>
-        <p class="hint">查询词只在本地分词与扩展，发给云端的只有 HMAC 后的 tag（陷门）。</p>
-      </div>
-      <div id="search-out"></div>
-    </section>
-
-    <section class="view" id="view-docs">
-      <div class="card">
-        <div class="row between">
-          <h2>文档（明文只存在于客户端）</h2>
-          <button class="primary" id="btn-new">新增文档</button>
-        </div>
-        <p class="hint">每篇文档独立 DEK 加密后上传；云端只保存密文与哈希假名。</p>
-        <div id="doc-list" class="list"></div>
-      </div>
-      <div class="card hidden" id="editor">
-        <div class="row between">
-          <h2 id="editor-title">新增文档</h2>
-          <button class="ghost" id="btn-cancel">取消</button>
-        </div>
-        <input id="f-name" placeholder="文件名，例如 doc13_新病历.txt">
-        <textarea id="f-text" rows="8" placeholder="正文（中文，会自动分词建索引）"></textarea>
-        <div class="row end"><button class="primary" id="btn-save">保存并上链</button></div>
-      </div>
-    </section>
-
-    <section class="view" id="view-grant">
-      <div class="card">
-        <div class="row between">
-          <h2>数据使用者</h2>
-          <button class="primary" id="btn-newuser">新建使用者</button>
-        </div>
-        <p class="hint">授权 = 链上登记 + 用该用户的 KEM 公钥封装指定文档的 DEK。未封装的文档会被检索到但解不开。</p>
-        <div id="user-list" class="list"></div>
-      </div>
-      <div class="card">
-        <h2>授权记录</h2>
-        <div id="grant-log" class="list"></div>
-      </div>
-    </section>
-
-    <section class="view" id="view-cloud">
-      <div class="card">
-        <h2>云端数据库里究竟有什么</h2>
-        <p class="hint">这一屏的数据直接来自云端进程（端口 5100），不经过客户端。</p>
-        <div id="cloud-stats" class="stats"></div>
-      </div>
-      <div class="card">
-        <div class="row between">
-          <h2>加密倒排索引（按 df 排序的样例）</h2>
-          <span class="hint">点击条目可看它命中了哪些文档</span>
-        </div>
-        <div id="kw-list" class="list mono"></div>
-        <div id="entry-detail"></div>
-      </div>
-    </section>
-
-    <section class="view" id="view-ledger">
-      <div class="card">
-        <div class="row between">
-          <h2>区块链账本</h2>
-          <button class="ghost" id="btn-verify-chain">校验链完整性</button>
-        </div>
-        <div id="chain-stats" class="stats"></div>
-        <div id="tx-list" class="list mono"></div>
-      </div>
-      <div class="card">
-        <h2>审计日志</h2>
-        <div class="row">
-          <button class="chip active" data-audit="cloud">云端</button>
-          <button class="chip" data-audit="client">客户端</button>
-        </div>
-        <div id="audit-list" class="list mono"></div>
-      </div>
-    </section>
-  </main>
 </div>
+
+<!-- ================================================================ 模态 -->
+<div class="modal-mask" id="modal-mask">
+  <div class="modal" id="modal-doc">
+    <div class="modal-h">
+      <div><h3 id="doc-modal-title">新增文档</h3><p>保存后会加密入库、重建索引并提交上链</p></div>
+      <button class="btn btn-ghost btn-icon" data-close="doc"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-b">
+      <label class="field"><span>文件名</span><input id="f-name" placeholder="例如 doc13_新病历.txt"></label>
+      <label class="field"><span>正文</span><textarea id="f-text" rows="9" placeholder="中文正文，会自动分词建索引"></textarea></label>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-secondary" data-close="doc">取消</button>
+      <button class="btn btn-primary" id="btn-save">加密并上链</button>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-user">
+    <div class="modal-h">
+      <div><h3>新建数据使用者</h3><p>会生成独立的签名密钥与 KEM 密钥对</p></div>
+      <button class="btn btn-ghost btn-icon" data-close="user"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-b">
+      <label class="field"><span>名称</span><input id="user-name" placeholder="例如 心内科-张医生"></label>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-secondary" data-close="user">取消</button>
+      <button class="btn btn-primary" id="btn-create-user">创建</button>
+    </div>
+  </div>
+
+  <div class="modal modal-lg" id="modal-grant">
+    <div class="modal-h">
+      <div><h3 id="grant-modal-title">按文档授权</h3><p>勾选的文档会被封装一份 DEK 给对方</p></div>
+      <button class="btn btn-ghost btn-icon" data-close="grant"><svg class="ic"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="modal-b">
+      <div class="grant-tools">
+        <input id="grant-filter" placeholder="按文件名筛选">
+        <button class="btn btn-secondary btn-sm" id="btn-grant-all">全选</button>
+        <button class="btn btn-secondary btn-sm" id="btn-grant-none">清空</button>
+        <span class="grant-count" id="grant-count">已选 0 篇</span>
+      </div>
+      <div class="grant-list" id="grant-list"></div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-secondary" data-close="grant">取消</button>
+      <button class="btn btn-primary" id="btn-grant-ok">授权</button>
+    </div>
+  </div>
+
+  <div class="modal modal-sm" id="modal-confirm">
+    <div class="modal-h">
+      <div><h3 id="confirm-title">确认操作</h3><p id="confirm-text"></p></div>
+    </div>
+    <div class="modal-f">
+      <button class="btn btn-secondary" id="btn-confirm-no">取消</button>
+      <button class="btn btn-danger" id="btn-confirm-yes">确认</button>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
 
 <script src="/app.js"></script>
 </body>
