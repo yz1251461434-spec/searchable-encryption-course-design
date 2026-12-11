@@ -1,0 +1,13 @@
+# 统一行尾，避免三人 Windows/macOS 混用导致整文件"全变"式 diff
+* text=auto eol=lf
+
+# 脚本类保持原样
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# 二进制
+*.png binary
+*.jpg binary
+*.pdf binary
+*.docx binary

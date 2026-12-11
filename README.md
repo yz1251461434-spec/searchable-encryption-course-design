@@ -8,6 +8,9 @@
 - 53 个单元/集成测试，覆盖密码学向量、索引语义、篡改检测、链上审计
 - 配套 Solidity 合约 `contracts/SearchIndexVerifier.sol` 作为上链部署参考
 
+> **仓库**：<https://github.com/yz1251461434-spec/searchable-encryption-course-design>
+> **保存即同步**：`python sync.py`（说明见 [docs/实时同步与协作.md](docs/实时同步与协作.md)）
+
 ---
 
 ## 一、快速开始
@@ -19,6 +22,7 @@ python demo.py --query "视网膜病变 治疗" --mode AND
 python demo.py --no-expansion      # 关闭 AI 扩展做对照
 python -m unittest discover -s tests -t .    # 53 个测试
 python -X utf8 experiments/bench.py          # 生成 docs/实验数据.md
+python sync.py                               # 自动同步：保存即提交并推送
 ```
 
 > Windows 控制台如出现中文乱码，在命令前加 `-X utf8`，或 `set PYTHONUTF8=1`。
@@ -186,7 +190,27 @@ Merkle 路径只能证明"返回的条目属于索引"，不能证明"没有少�
 | 安全性分析 | 第三节威胁表 + 第四节第 6 条泄漏面 |
 | 总结与展望 | 第四节第 4/5 条的局限与扩展方向 |
 
-## 八、后续可扩展方向
+## 八、仓库与自动同步
+
+仓库：<https://github.com/yz1251461434-spec/searchable-encryption-course-design>（public）
+
+git 本身没有实时同步，日常开发用 `sync.py` 补上这一层：
+
+```bash
+git clone https://github.com/yz1251461434-spec/searchable-encryption-course-design.git
+cd searchable-encryption-course-design
+git config user.name "你的名字"      # 首次，commit 才显示对的人
+python sync.py                       # 保存文件 → 3 秒后自动提交并推送
+```
+
+- 变更检测走 `git status --porcelain -z`，天然遵守 `.gitignore`，`runtime/`（密钥/密文/链数据）不会被推上去
+- 去抖 3 秒，躲开编辑器"先清空再写入"的中间态
+- 推送失败本地提交保留，指数退避重试；rebase 冲突立刻 `--abort`，不留冲突标记
+- 默认每 60 秒拉一次队友提交（`--no-pull` 可关）
+
+完整说明、冲突处理 SOP、开机自启配置见 **[docs/实时同步与协作.md](docs/实时同步与协作.md)**。
+
+## 九、后续可扩展方向
 
 - 每文档密钥封装（KEM）实现细粒度授权，替代共享 K_file 模式
 - 前向安全 SSE（如 Sophos/Diana）抵抗文件更新后的历史陷门重放
