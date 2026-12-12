@@ -25,6 +25,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from experiments.leakage import report
 from se.cloud import CloudServer                                   # noqa: E402
 from se.config import CORPUS_DIR, Settings                          # noqa: E402
 from se.index import compression                                    # noqa: E402
@@ -95,7 +96,10 @@ def experiment_latency(tmp_root: Path) -> list[dict]:
 def experiment_expansion(tmp_root: Path) -> list[dict]:
     docs = load_corpus()
     rows = []
+    traces = []
     for enabled in (False, True):
+        trace = {}
+        traces.append(trace)
         base = tmp_root / ("exp_on" if enabled else "exp_off")
         settings = Settings(expansion_enabled=enabled)
         system = System(base, settings, docs)
@@ -108,16 +112,22 @@ def experiment_expansion(tmp_root: Path) -> list[dict]:
             tp += len(got & truth)
             fp += len(got - truth)
             fn += len(truth - got)
+            if not res["verification"]["ok"]:
+                raise RuntimeError(res["verification"]["reasons"])
+            trace[query] = (len(set(res["trapdoor"]["tags"])), len(res["bundle"]["hits"]))
             hit_count += len(got)
         precision = tp / (tp + fp) if tp + fp else 0.0
         recall = tp / (tp + fn) if tp + fn else 0.0
         rows.append({
             "expansion": "开" if enabled else "关",
+            "tags": sum(t for t, _ in trace.values()),
             "avg_hits": round(hit_count / len(QUERIES), 1),
             "precision": round(precision, 3),
             "recall": round(recall, 3),
             "f1": round(f1(precision, recall), 3),
         })
+    lengths = [len(e["docs"]) for e in system.cloud.get_index()["entries"].values()]
+    rows[0]["report"] = report(traces, lengths)
     return rows
 
 
@@ -257,6 +267,15 @@ def experiment_onchain(tmp_root: Path) -> list[dict]:
 
 
 # ---------------------------------------------------------------- 输出
+def expansion_table(rows):
+    lines = ["| 扩展 | 平均命中 | 精确率 P | 召回率 R | F1 | 标签总次数 | 较关闭增加 |",
+             "| --- | --- | --- | --- | --- | --- | --- |"]
+    for r in rows:
+        lines.append(f"| {r['expansion']} | {r['avg_hits']} | {r['precision']} | "
+                     f"{r['recall']} | {r['f1']} | {r['tags']} | {r['tags']-rows[0]['tags']} |")
+    return "\n".join(lines)
+
+
 def to_markdown(scale, latency, expansion, security, comp, kem, onchain) -> str:
     lines = [
         "# 实验数据（由 experiments/bench.py 自动生成）",
@@ -289,14 +308,7 @@ def to_markdown(scale, latency, expansion, security, comp, kem, onchain) -> str:
         "",
         "## E3 AI 关键词扩展的效果（真值 = 明文包含查询词）",
         "",
-        "| 扩展 | 平均命中 | 准确率 P | 召回率 R | F1 |",
-        "| --- | --- | --- | --- | --- |",
-    ]
-    for r in expansion:
-        lines.append(f"| {r['expansion']} | {r['avg_hits']} | {r['precision']} | "
-                     f"{r['recall']} | {r['f1']} |")
-
-    lines += [
+        expansion_table(expansion),
         "",
         "## E4 结果验证的有效性",
         "",
@@ -347,6 +359,7 @@ def to_markdown(scale, latency, expansion, security, comp, kem, onchain) -> str:
         lines.append(f"| {r['mode']} | {r['entries']} | {r['verify_ms']} | "
                      f"{r['upload_kb']} | {r['chain_work']} |")
     lines.append("")
+    lines.extend(["", expansion[0]["report"], ""])
     return "\n".join(lines)
 
 

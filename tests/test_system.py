@@ -38,6 +38,22 @@ class TestHappyPath(SystemTestBase):
         for doc in result["documents"]:
             self.assertIn("糖尿病", doc["text"])
 
+    def test_contract_confirmation_required_before_decryption(self):
+        from unittest.mock import patch
+        user = self.sys.user
+        for mode, method in (("full", "verify_result"), ("proof", "submit_proof")):
+            for receipt in (None, {}, {"success": True}, {"success": True, "return": False},
+                            {"success": False, "return": True}, {"success": True, "return": 1}):
+                with self.subTest(mode=mode, receipt=receipt), patch.object(
+                    user.client, method, return_value=receipt
+                ) as submit, patch.object(user, "decrypt") as decrypt:
+                    result = user.search("糖尿病", onchain_mode=mode)
+                    submit.assert_called_once()
+                    decrypt.assert_not_called()
+                    self.assertFalse(result["verification"]["ok"])
+                    self.assertTrue(result["verification"]["reasons"])
+                    self.assertEqual(result["documents"], [])
+
     def test_multikeyword_and(self):
         result = self.sys.user.search("糖尿病 视网膜病变", limit=10)
         self.assertTrue(result["verification"]["ok"])
