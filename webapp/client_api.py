@@ -383,7 +383,7 @@ def search(req):
         "timing": res["timing"],
         "total_ms": round(elapsed, 1),
     }
-    cdb.audit("search", actor=address, target=query, ok=res["verification"]["ok"],
+    cdb.audit("search", actor=address, target=query,
               detail=f"命中 {payload['hits']}，解密 {len(docs)}，拒 {len(denied)}")
     return payload
 

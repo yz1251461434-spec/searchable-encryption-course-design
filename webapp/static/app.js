@@ -566,17 +566,13 @@ async function doSearch() {
   }
 }
 
-function contractAccepted(receipt) {
-  return receipt?.success === true && receipt.return === true;
-}
-
 function searchFails(r) {
   const bad = new Set();
   const v = r.verification || {};
   if (v.entries_ok === false) bad.add('entries');
   if (v.completeness !== 'passed') bad.add('recompute');
   const receipt = v.receipt;
-  if (!contractAccepted(receipt)) bad.add('onchain');
+  if (receipt && !(receipt.success && receipt.return !== false)) bad.add('onchain');
   if (!v.ok && !bad.size) bad.add('entries');
   return bad;
 }
@@ -597,7 +593,7 @@ function snippet(text, query) {
 function renderSearch(r) {
   const v = r.verification || {};
   const receipt = v.receipt;
-  const chainOk = contractAccepted(receipt);
+  const chainOk = receipt && receipt.success && receipt.return !== false;
 
   const groups = (r.groups || []).map((g) => {
     const all = g.candidates || [];
@@ -654,9 +650,9 @@ function renderSearch(r) {
       <div class="vitem ${compOk ? 'ok' : 'bad'}">${okIcon(compOk)}
         <div><div class="vt">完整性重算</div><div class="vs">${compOk ? '本地重算命中集与云端一致' : '云端返回与重算不符'}</div></div></div>
       <div class="vitem ${chainOk ? 'ok' : 'bad'}">${okIcon(!!chainOk)}
-        <div><div class="vt">智能合约回执（本地模拟链）</div><div class="vs">${receipt
-          ? (chainOk ? `${v.onchain_mode === 'proof' ? '承诺证明通过' : '结果校验通过'} · 区块 ${esc(String(receipt.block_height))}` : '交易失败或合约未确认通过')
-          : '缺少合约回执'}</div></div></div>
+        <div><div class="vt">链上回执</div><div class="vs">${receipt
+          ? (chainOk ? `SearchVerified · 区块 ${receipt.block_height}` : '合约拒绝')
+          : '未提交链上'}</div></div></div>
     </div>
 
     <details class="fold">

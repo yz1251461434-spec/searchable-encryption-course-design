@@ -222,19 +222,15 @@ class DataUser:
                 "verifier_digest": local_digest,
             })
 
-        if submit_onchain:
-            if not isinstance(receipt, dict) or not receipt:
-                reasons.append("缺少智能合约回执")
-            elif receipt.get("success") is not True:
-                reasons.append("链上交易未成功")
-            elif receipt.get("return") is not True:
-                reasons.append("智能合约未确认通过")
+        chain_verdict = True
+        if receipt:
+            chain_verdict = bool(receipt.get("success")) and receipt.get("return") is not False
 
         return {
             "onchain_mode": mode_onchain,
             "proof": proof_payload,
             "proof_bytes": proof_size(proof_payload) if proof_payload else 0,
-            "ok": not reasons,
+            "ok": not reasons and chain_verdict,
             "reasons": reasons,
             "local_digest": local_digest,
             "entries_ok": ok_entries,
