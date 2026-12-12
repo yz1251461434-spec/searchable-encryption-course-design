@@ -14,6 +14,7 @@
 
 > **仓库**：<https://github.com/yz1251461434-spec/searchable-encryption-course-design>
 > **保存即同步**：`python sync.py`（说明见 [docs/实时同步与协作.md](docs/实时同步与协作.md)）
+> **接手/交接**：见 [交接说明.md](交接说明.md) —— 当前进度、代码地图、已踩的坑、待办优先级
 
 ---
 
