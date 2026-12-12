@@ -1,5 +1,5 @@
 # 本工程仅使用 Python 标准库（hashlib / hmac / os / json / secrets / urllib 等）
-# 不依赖第三方包，Python 3.8+ 即可运行。此处留空以保持可复现性说明。
+# 不依赖第三方包，Python 3.10+ 即可运行。此处留空以保持可复现性说明。
 #
 # 如需在生产环境替换为高性能实现，可选：
 # cryptography>=42      # 替代纯 Python AES/HMAC，接口见 se/crypto/primitives.py

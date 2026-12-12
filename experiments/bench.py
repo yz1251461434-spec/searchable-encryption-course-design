@@ -2,7 +2,7 @@
 
     python -X utf8 experiments/bench.py
 
-覆盖七组实验：
+覆盖八组实验：
   E1 索引规模与构建开销（文档数 4/8/12）
   E2 单次查询的耗时分解（陷门/云端/验证/解密）
   E3 AI 关键词扩展对召回率与准确率的影响
@@ -10,12 +10,14 @@
   E5 索引压缩：差分编码 + Elias-Fano 的实际收益
   E6 每文档 KEM 细粒度授权的粒度与开销
   E7 链上验证成本：全量重算 vs 链下证明（O(n) → O(1)）
+  E8 扩展与访问模式的离线统计（复用 E3）
 """
 
 from __future__ import annotations
 
 import json
 import platform
+import math
 import shutil
 import statistics
 import sys
@@ -89,7 +91,7 @@ def experiment_latency(tmp_root: Path) -> list[dict]:
                 timings[key].append(res["timing"][key])
     return [{"query": " / ".join(QUERIES[:3]) + " …",
              **{k: round(statistics.mean(v), 2) for k, v in timings.items()},
-             "p95_total": round(sorted(timings["total_ms"])[int(len(timings["total_ms"]) * 0.95) - 1], 2)}]
+             "p95_total": round(sorted(timings["total_ms"])[math.ceil(len(timings["total_ms"]) * 0.95) - 1], 2)}]
 
 
 # ---------------------------------------------------------------- E3

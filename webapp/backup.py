@@ -9,7 +9,8 @@
 快照内容
 --------
     cloud.db   云端 10 张表：密文、加密索引、倒排、胶囊、账本、审计
-    client.db  客户端 5 张表：明文、密钥、用户、授权
+    client.db  客户端 6 张表：明文、密钥、用户、授权
+    models/    语料共现模型
     keys/      拥有者密钥环、KEM 私钥、用户密钥文件
 
 ⚠ keys/ 里有主密钥与 KEM 私钥，快照文件等同于"整套系统的钥匙"，
@@ -85,6 +86,8 @@ def snapshot(tag: str = "manual") -> Path:
             shutil.copytree(keys_dir, staged / "keys")
             keys_count = len(list(keys_dir.glob("*.json")))
 
+        if (DATA / "models").is_dir():
+            shutil.copytree(DATA / "models", staged / "models")
         if not saved:
             raise SystemExit("没有可备份的数据库（数据目录里是空的）")
 
@@ -143,6 +146,22 @@ def restore(zip_path: Path, force: bool = False) -> None:
             if keys_dst.exists():
                 shutil.rmtree(keys_dst)
             shutil.copytree(keys_src, keys_dst)
+        model = staged / "models" / "cooc.json"
+        dest = DATA / "models" / "cooc.json"
+        if model.exists():
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(model, dest)
+        elif (staged / "client.db").exists():
+            # Older snapshots did not include the co-occurrence model.
+            sys.path.insert(0, str(ROOT))
+            from se.index.tokenizer import Tokenizer
+            from se.expansion.embedding import CooccurrenceExpander
+            db = sqlite3.connect(str(DATA / "client.db"))
+            try:
+                texts = [row[0] for row in db.execute("SELECT text FROM documents_plain")]
+            finally:
+                db.close()
+            CooccurrenceExpander(CooccurrenceExpander.build_model(texts, Tokenizer())).save(dest)
     print(f"已从 {zip_path.name} 还原到 {DATA}")
     print("  下一步：python -X utf8 webapp/server.py")
 

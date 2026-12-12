@@ -101,13 +101,16 @@ def main() -> int:
 
     print("启动云端服务…", flush=True)
     cloud = spawn("webapp.cloud_api")
+    client = None
     try:
         wait(CLOUD_PORT, "云端服务")
         print("启动客户端服务…（首次会导入 12 篇语料并建索引）", flush=True)
         client = spawn("webapp.client_api")
         wait(CLIENT_PORT, "客户端服务", timeout=120)
-    except SystemExit as exc:
+    except (SystemExit, KeyboardInterrupt, OSError) as exc:
         print(exc)
+        if client is not None:
+            client.terminate()
         cloud.terminate()
         return 1
 
@@ -128,7 +131,7 @@ def main() -> int:
             wal = DATA / f"{name}-wal"
             extra = f"（+WAL {(wal.stat().st_size / 1024):.0f} KB 待合并）" if wal.exists() else ""
             print(f"  {name}  {size / 1024:>7.0f} KB{extra}")
-    print("  这两个文件就是全部数据，关机不会丢；backups/ 里是每日快照。")
+    print("  请连同 keys 和 models 维护完整数据目录，使用备份功能保存快照。")
 
     print(f"\n打开 {url}    （Ctrl+C 结束两个服务）\n", flush=True)
     if "--no-open" not in args:

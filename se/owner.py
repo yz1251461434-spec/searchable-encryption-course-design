@@ -63,6 +63,7 @@ class DataOwner:
 
         # KEM 细粒度授权：每文档一个 DEK，按用户公钥封装
         self.keyring = DocKeyring()
+        self.kem_scopes: Dict[str, set[str] | None] = {}
         self.kem_users: Dict[str, str] = {}           # 地址 → KEM 公钥
         self.use_kem = bool(getattr(self.settings, "kem_enabled", True))
 
@@ -158,8 +159,13 @@ class DataOwner:
         # ---- KEM：把所有已登记用户的 DEK 封装好，上传 capsule，DEK 留在本地 ----
         kem_info = {"enabled": self.use_kem, "documents": 0, "capsules": 0, "per_user": {}}
         if self.use_kem:
+            # Rebuild only current grants. An explicit set stays bounded after updates.
+            self.keyring.capsules.clear()
             for address, pub in self.kem_users.items():
-                self.keyring.wrap(address, pub)
+                scope = self.kem_scopes.get(address)
+                targets = None if scope is None else sorted(scope.intersection(self.keyring.deks))
+                if targets is None or targets:
+                    self.keyring.wrap(address, pub, targets)
             self.cloud.put_keyring(self.keyring.public_bundle())
             ring_path = self.keys_dir / "owner_keyring.json"
             self.keyring.save(ring_path)
@@ -251,6 +257,9 @@ class DataOwner:
         self.records = [r for r in self.records if r.doc_id != doc_id]
         self._texts = list(self._docs_text.values())
         self.keyring.drop(doc_id)
+        for scope in self.kem_scopes.values():
+            if scope is not None:
+                scope.discard(doc_id)
         try:
             self.cloud.delete_document(doc_id)
         except (AttributeError, FileNotFoundError):
@@ -281,6 +290,10 @@ class DataOwner:
 
         wrapped = 0
         if kem_pub:
+            if doc_ids is not None and (not doc_ids or not set(doc_ids) <= self.keyring.deks.keys()):
+                raise ValueError("授权范围必须包含有效文档")
+            self.kem_scopes[user_address] = None if doc_ids is None else set(doc_ids)
+            self.keyring.revoke(user_address)
             self.kem_users[user_address] = kem_pub
             if self.keyring.deks:                       # 索引已建：立即封装
                 targets = doc_ids if doc_ids is not None else list(self.keyring.deks)
@@ -307,6 +320,7 @@ class DataOwner:
             self.cloud.put_keyring(self.keyring.public_bundle())
             self.keyring.save(self.keys_dir / "owner_keyring.json")
         self.kem_users.pop(user_address, None)
+        self.kem_scopes.pop(user_address, None)
 
         receipt = {"success": True, "events": []}
         if self.client:
@@ -318,7 +332,9 @@ class DataOwner:
         dek = self.keyring.create(doc_id)               # 新 DEK，旧 capsule 全部失效
         self.keyring.capsules[doc_id] = {}
         for address, pub in self.kem_users.items():
-            self.keyring.wrap(address, pub, [doc_id])
+            scope = self.kem_scopes.get(address)
+            if scope is None or doc_id in scope:
+                self.keyring.wrap(address, pub, [doc_id])
         self.cloud.put_keyring(self.keyring.public_bundle())
         self.keyring.save(self.keys_dir / "owner_keyring.json")
         return dek

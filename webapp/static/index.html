@@ -108,7 +108,7 @@
                 <button class="btn btn-primary" id="btn-search">检索</button>
               </div>
               <div class="search-foot">
-                <span class="hint">本地分词 → AI 扩展 → HMAC 陷门 → 云端匹配 → 三重校验 → 解密</span>
+                <label class="ai-toggle"><input type="checkbox" id="use-ai" checked> AI 关键词扩展</label>
                 <div class="quick" id="quick"></div>
               </div>
             </div>
@@ -117,7 +117,7 @@
               <div class="card empty-state">
                 <svg class="ic empty-ic"><use href="#i-search"/></svg>
                 <h3>还没有检索</h3>
-                <p>输入关键词开始，或点上面的示例词。右侧会实时显示这条链路走到了第几步、执行了哪段代码。</p>
+                <p>输入关键词开始，或点上面的示例词。右侧可回看各阶段耗时和源码。</p>
               </div>
             </div>
           </div>
@@ -200,7 +200,7 @@
                 <pre class="code" id="code2-body"><code>// 点「链路」里的任一步骤</code></pre>
               </div>
             </div>
-            <div class="rail-foot">上传 = 分词 → 每文档 DEK → 加密 → 假名化 → 入库 → 建索引 → 上链</div>
+            <div class="rail-foot" id="ingest-foot">上传 = 分词 → 每文档 DEK → 加密 → 假名化 → 入库 → 建索引 → 上链</div>
           </aside>
         </div>
       </section>
@@ -359,7 +359,7 @@
 
   <div class="modal modal-lg" id="modal-grant">
     <div class="modal-h">
-      <div><h3 id="grant-modal-title">按文档授权</h3><p>勾选的文档会被封装一份 DEK 给对方</p></div>
+      <div><h3 id="grant-modal-title">按文档授权</h3><p>本次勾选将替换原有范围，仅授权选中的现有文档</p></div>
       <button class="btn btn-ghost btn-icon" data-close="grant"><svg class="ic"><use href="#i-x"/></svg></button>
     </div>
     <div class="modal-b">

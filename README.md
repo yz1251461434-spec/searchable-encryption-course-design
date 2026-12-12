@@ -7,9 +7,9 @@
 - 纯 Python 标准库实现，**核心库与 Web 服务零第三方依赖**（`clone` 下来即可运行）；
   只有可选的桌面外壳 `webapp/desktop.py` 用到 `pywebview`（见 `requirements-desktop.txt`），
   不装它不影响任何协议、测试与 `webapp/server.py`
-- 122 个单元/集成测试，覆盖密码学向量、索引语义、篡改检测、链上审计、五个扩展方向
+- 128 个单元/集成测试，覆盖密码学向量、索引语义、篡改检测、链上审计、五个扩展方向
 - 配套 Solidity 合约 `contracts/SearchIndexVerifier.sol` 作为上链部署参考（含 O(1) 证明路径）
-- 五个进阶扩展全部落地：每文档 KEM 细粒度授权、前向安全 SSE、链下证明 + 链上常数验证、
+- 五个进阶扩展全部落地：每文档 KEM 细粒度授权、索引换代与过期陷门拒绝、链下证明 + 链上常数验证、
   领域词典自动挖掘、索引压缩，详见 [docs/扩展设计.md](docs/扩展设计.md)
 
 > **仓库**：<https://github.com/yz1251461434-spec/searchable-encryption-course-design>
@@ -20,14 +20,16 @@
 
 ## 一、快速开始
 
+直接双击 start.bat 或运行 python -X utf8 webapp/server.py。初始示例与授权操作见 [验收说明](验收说明.md)。浏览器使用本机模拟链，Solidity 合约未在公链部署。
+
 ```bash
 python demo.py                     # 端到端演示（10 段，含五个扩展）
 python demo.py --no-ext            # 只看原始设计（跳过扩展演示）
 python demo.py --tamper            # 追加恶意云三类篡改检测
 python demo.py --query "视网膜病变 治疗" --mode AND
 python demo.py --no-expansion      # 关闭 AI 扩展做对照
-python -m unittest discover -s tests -t .    # 122 个测试
-python -X utf8 experiments/bench.py          # 生成 docs/实验数据.md（E1~E7）
+python -m unittest discover -s tests -t .    # 128 个测试
+python -X utf8 experiments/bench.py          # 生成 docs/实验数据.md（E1~E8）
 python -X utf8 -m se.index.lexicon_mining --merge   # 语料挖掘新词并并入词典
 python sync.py                               # 自动同步：保存即提交并推送
 python -X utf8 webapp/server.py              # 启动 Web 应用（数据库 + 前后端）
@@ -87,7 +89,7 @@ ai-se-blockchain/
 ├── contracts/SearchIndexVerifier.sol   智能合约（keccak256 + 0x06/0x07 预编译）
 ├── data/                      领域词典、自动挖掘词典、同义词表、12 篇中英混排语料
 ├── demo.py                    端到端演示（10 段）
-├── experiments/bench.py       七组实验（E1~E7），输出 docs/实验数据.md
+├── experiments/bench.py       八组实验（E1~E8），输出 docs/实验数据.md
 ├── webapp/                    Web 应用：SQLite + 双服务 + 前端页面（含过程可视化）
 │   ├── desktop.py             桌面程序外壳（原生窗口承载同一页面，可选，需 pywebview）
 │   └── backup.py              在线快照 / 还原（SQLite backup API，含 keys/）
@@ -99,7 +101,7 @@ ai-se-blockchain/
 ├── start.bat / backup.bat     双击启服务 / 备份（Windows）
 ├── autostart.bat              开机自启开关（写用户启动文件夹，无需管理员）
 ├── cloudflare/                未启用的可选分支：Worker + D1 + 浏览器端密码学（27 项对拍）
-├── tests/                     122 个测试
+├── tests/                     128 个测试
 ├── docs/分工与模块设计.md      三人分工、模块契约、Git 流程、里程碑
 ├── docs/扩展设计.md            五个扩展的机制、数据、取舍与诚实局限
 ├── docs/开发日志.md            过程记录：时间线、关键决策、问题与对策、可复现命令
@@ -197,45 +199,20 @@ Merkle 路径只能证明"返回的条目属于索引"，不能证明"没有少�
 
 ---
 
-## 五、实验数据（摘录，完整见 `docs/实验数据.md`，共 E1~E7 七组）
+## 五、实验数据（摘录，完整见 `docs/实验数据.md`，共 E1~E8 八组）
 
-**索引规模**（E1）
+| 实验 | 2026-12-12 本机复测 |
+| --- | --- |
+| E1 索引 | 12 篇共 837 个词项，构建 426.5 ms |
+| E2 查询 | 18 次平均 363.32 ms，最近秩 p95 为 479.25 ms |
+| E3 扩展 | 平均命中 3.0 → 3.7，字面召回率均为 1，精确率 1 → 0.818 |
+| E4 结果验证 | 四类预设异常各 5 次，均检出或拒绝 |
+| E5 压缩 | 索引 274.7 → 154.6 KiB，节省 43.7% |
+| E6 授权 | 全部、半数、单篇授权下，22 次命中分别可解密 22、12、3 次 |
+| E7 验证成本 | 全量与承诺证明的载荷分别 8.1、0.6 KiB，耗时 92.38、299.01 ms |
+| E8 观测量 | 六次查询开启扩展后共发 41 次标签，关闭时为 6 次 |
 
-| 文档数 | 关键词条目 | 构建耗时 | 索引落盘 | 索引未压缩 | 密文膨胀 |
-| --- | --- | --- | --- | --- | --- |
-| 4 | 273 | 330 ms | 50.7 KB | 89.3 KB | 28.3% |
-| 12 | 837 | 510 ms | 154.6 KB | 274.7 KB | 29.0% |
-
-**单次查询**（E2，12 文档 18 次均值）：陷门 0.6 ms / 云端检索+证明 15.3 ms / 验证+上链 107 ms /
-解密 311 ms / 合计 434 ms（p95 614 ms）。耗时大头是纯 Python AES 与 secp256k1 标量乘——
-KEM 每篇解密要多做一次 ECDH，Python 里一次标量乘约 80 ms，换 libsecp256k1 可降 3 个数量级。
-
-**扩展效果**（E3，真值 = 明文含查询词）：关闭时 P=1.00 R=1.00；开启时 P=0.82 R=1.00（F1 0.90）——
-以少量准确率换语义召回，符合"AI 辅助扩展"的设计目标。
-
-**安全实验**（E4）：截断结果、删改倒排条目、伪造索引根、未授权检索四类攻击各 5 次，检出率 100%。
-
-**索引压缩**（E5）：落盘体积降 **43.2% ~ 43.7%**；倒排层从 20 B/条压到 **29.65 bit ≈ 3.7 B/条**。
-
-**KEM 细粒度授权**（E6）：
-
-| 授权范围 | 已封装 | 检索命中 | 成功解密 | 缺胶囊被拒 | 拒绝率 |
-| --- | --- | --- | --- | --- | --- |
-| 全部 12 篇 | 12 | 22 | 22 | 0 | 0.0% |
-| 半数 6 篇 | 6 | 22 | 12 | 10 | 45.5% |
-| 单篇 | 1 | 22 | 3 | 19 | 86.4% |
-
-检索能力不受影响（仍命中 22 次），但可解密范围严格受封装范围约束——这就是"可检索不可读"。
-
-**链上验证成本**（E7）：
-
-| 模式 | 客户端验证 | 上链负载 | 链上工作量 |
-| --- | --- | --- | --- |
-| 链上全量重算 | 99.7 ms | 8.1 KB | O(n)：逐条重算列表摘要 |
-| 链下证明 + 常数验证 | 335.5 ms | 0.6 KB | O(1)：3 次标量乘 |
-
-上链负载降 13 倍、链上工作量与规模解耦；客户端变慢是纯 Python 标量乘的锅，
-链上用 0x06/0x07 预编译后恒定约 20k gas，规模越大优势越明显。
+承诺打开证明不等价于整次检索的计算证明。E8 仅做离线填充模拟，详见 [泄露评估](docs/泄露评估.md)。默认采用全量校验。测试语料规模小，结果不代表生产环境。
 
 ---
 
@@ -259,7 +236,7 @@ KEM 每篇解密要多做一次 ECDH，Python 里一次标量乘约 80 ms，换 
 | 绪论 / 相关工作 | 本 README 第三节、`docs/分工与模块设计.md` 的协议描述、`docs/扩展设计.md` 各节引言 |
 | 系统设计 | 架构图、模块契约、数据格式（陷门/应答包/验证载荷/胶囊/证明包） |
 | 系统实现 | 各模块 docstring（含设计取舍说明）、AES/ECDSA/Merkle/KEM/Elias-Fano 实现 |
-| 实验与分析 | `docs/实验数据.md` 七组表格 + `demo.py --tamper` 输出 |
+| 实验与分析 | `docs/实验数据.md` 八组表格 + `demo.py --tamper` 输出 |
 | 优化与对比 | `docs/扩展设计.md` 第六节"与原始设计的对比"表 |
 | 系统演示 / 工程实现 | `docs/Web应用.md`（数据库模型、接口、信任边界证据） |
 | 安全性分析 | 第三节威胁表 + 第四节第 6 条泄漏面 + 扩展设计各节的"诚实局限" |
@@ -293,7 +270,7 @@ python sync.py                       # 保存文件 → 3 秒后自动提交并�
 | 扩展 | 一句话说明 | 开关 |
 | --- | --- | --- |
 | 每文档 KEM | 每文档独立 DEK，只对授权范围封装，替代共享 `K_file` | `kem_enabled` |
-| 前向安全 SSE | `K_{t+1}=HKDF(K_t)`，云端拒绝跨代陷门重放 | `forward_secure` |
+| 索引换代 | `K_{t+1}=HKDF(K_t)`，云端拒绝跨代陷门重放 | `forward_secure` |
 | 链下证明 + 常数验证 | Pedersen 承诺 + Fiat-Shamir，链上 3 次标量乘，配挑战窗口 | `onchain_mode` |
 | 词典自动挖掘 | 频次 + 互信息 + 左右熵，`--merge` 直接并入分词词典 | `Tokenizer(extra_files=…)` |
 | 索引压缩 | 差分 + varint/Elias-Fano 逐条择优，落盘降 43% | `index_compress` |

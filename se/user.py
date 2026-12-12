@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import base64
+import hashlib
 import json
 import secrets
 import time
@@ -247,7 +248,7 @@ class DataUser:
     # ------------------------------------------------------------ 解密
     def decrypt(self, bundle: dict, limit: int | None = None) -> List[dict]:
         doc_ids = bundle["hits"][:limit] if limit else bundle["hits"]
-        blobs = self.cloud.download(doc_ids)
+        blobs = self.cloud.download(doc_ids) if doc_ids else {}
         out = []
         self.denied_docs = []
         for doc_id in doc_ids:
@@ -266,6 +267,8 @@ class DataUser:
                 "text": text.decode("utf-8"),
                 "size": header.get("size", len(text)),
                 "kem": bool(header.get("kem")),
+                "cipher_bytes": len(blob),
+                "cipher_sha256": hashlib.sha256(blob).hexdigest(),
             })
         return out
 
@@ -308,6 +311,7 @@ class DataUser:
         verification = self.verify(bundle, submit_onchain=submit_onchain,
                                    onchain_mode=onchain_mode)
         t3 = time.time()
+        self.denied_docs = []
         docs = self.decrypt(bundle, limit) if verification["ok"] else []
         t4 = time.time()
         return {

@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 import sys
 import time
 from pathlib import Path
@@ -123,7 +124,15 @@ class Vault:
         ring = self.key_json("keyring")
         if ring:
             o.keyring = DocKeyring.from_dict(ring)
-        o.kem_users = {r["address"]: r["kem_pub"] for r in self.users() if r["kem_pub"]}
+        for grant in self.db.query(
+            "SELECT g.user,g.doc_ids,u.kem_pub FROM grants g JOIN users u ON u.address=g.user "
+            "WHERE g.owner=? AND g.revoked_at IS NULL ORDER BY g.rowid", (self.owner_address,)
+        ):
+            if grant["kem_pub"]:
+                address = grant["user"]
+                o.kem_users[address] = grant["kem_pub"]
+                o.kem_scopes[address] = (None if grant["doc_ids"] is None
+                                         else set(json.loads(grant["doc_ids"])))
         o.finalized = True
         self._owner, self._sig = o, sig
         return o
@@ -265,6 +274,8 @@ def add_doc(req):
     filename, text = body.get("filename", "").strip(), body.get("text", "")
     if not filename or not text.strip():
         raise ValueError("文件名与正文都不能为空")
+    if cdb.one("SELECT doc_id FROM documents_plain WHERE filename=?", (filename,)):
+        raise ValueError("同名文件已存在，请使用编辑功能")
     text = text.strip() + "\n"
     o = vault.owner()
     o.finalized = False
@@ -307,11 +318,20 @@ def delete_doc(req, doc_id: str):
     if row is None:
         raise KeyError("文档不存在")
     o = vault.owner()
+    if len(o.records) <= 1:
+        raise ValueError("至少保留一篇文档以生成索引")
     info = o.delete_document(row["filename"], model_path=vault.model_path,
                              user_keys_path=KEYS / "user_keys.json")
     vault.persist(info)
     cdb.execute("DELETE FROM documents_plain WHERE doc_id=?", (doc_id,))
-    cdb.audit("delete_document", actor="owner", target=row["filename"], ok=False,
+    # A later upload using the same filename must not inherit a deleted selection.
+    for grant in cdb.query("SELECT rowid AS rid,doc_ids FROM grants "
+                           "WHERE revoked_at IS NULL AND doc_ids IS NOT NULL"):
+        selected = json.loads(grant["doc_ids"])
+        if doc_id in selected:
+            cdb.execute("UPDATE grants SET doc_ids=? WHERE rowid=?",
+                        (json.dumps([x for x in selected if x != doc_id]), grant["rid"]))
+    cdb.audit("delete_document", actor="owner", target=row["filename"], ok=True,
               detail=f"删除后换代 epoch={info.get('epoch')}")
     return {"ok": True, "info": _brief(info), "documents": doc_rows()}
 
@@ -344,6 +364,10 @@ def search(req):
     if not address:
         raise ValueError("还没有创建数据使用者")
     user = vault.user(address)
+    enabled = body.get("expansion", SETTINGS.expansion_enabled)
+    if type(enabled) is not bool:
+        raise ValueError("expansion 必须是布尔值")
+    user.settings = replace(user.settings, expansion_enabled=enabled)
     t0 = time.perf_counter()
     try:
         res = user.search(query, mode=body.get("mode"), limit=int(body.get("limit") or 5))
@@ -356,7 +380,8 @@ def search(req):
     docs = []
     for d in res["documents"]:
         docs.append({"doc_id": d["doc_id"], "filename": d["filename"],
-                     "size": d["size"], "text": d["text"]})
+                     "size": d["size"], "text": d["text"],
+                     "cipher_bytes": d["cipher_bytes"], "cipher_sha256": d["cipher_sha256"]})
     denied = [{"doc_id": d, "filename": _name_of(d)} for d in res["denied_docs"]]
     payload = {
         "query": query,
@@ -365,6 +390,8 @@ def search(req):
         "documents": docs,
         "denied": denied,
         "groups": _plan_groups(res["plan"]),
+        "expansion": enabled,
+        "plan": res["plan"],
         "trapdoor": {"request_id": res["trapdoor"].get("request_id"),
                      "epoch": res["trapdoor"].get("epoch"),
                      "tags": res["trapdoor"].get("tags"),
@@ -444,7 +471,9 @@ def grant(req):
     if doc_ids is not None:
         doc_ids = [d for d in doc_ids if d]
     o = vault.owner()
-    receipt = o.grant(address, _kem_pub(address), doc_ids or None)
+    receipt = o.grant(address, _kem_pub(address), doc_ids)
+    cdb.execute("UPDATE grants SET revoked_at=? WHERE user=? AND revoked_at IS NULL",
+                (time.time(), address))
     vault.put_key("keyring", o.keyring.to_dict())
     cdb.execute("INSERT INTO grants(owner,user,doc_ids,granted_at) VALUES(?,?,?,?)",
                 (vault.owner_address, address,

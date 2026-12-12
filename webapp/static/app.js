@@ -283,7 +283,8 @@ class Flow {
       dot.textContent = this.steps().find((s) => s.id === b.dataset.step)?.order ?? dot.textContent;
     });
     els('.stage', this.box).forEach((s) => {
-      s.classList.remove('is-done');
+      s.classList.remove('is-done', 'is-fail', 'is-running');
+      el('.step-dot', s).textContent = '';
       el('[data-ms]', s).textContent = '—';
     });
   }
@@ -295,7 +296,7 @@ class Flow {
 
   /* 按真实耗时回放：耗时按「阶段」归集（后端只披露阶段级数字），
      阶段内各步骤均分该阶段的播放时长。 */
-  async run(phaseMs = {}, fails = new Set()) {
+  async run(phaseMs = {}, fails = new Set(), skipped = new Set()) {
     if (!this.spec) return;
     this.reset();
     const steps = this.steps();
@@ -308,6 +309,10 @@ class Flow {
       this.timers.push(setTimeout(() => {
         const node = el(`.step[data-step="${s.id}"]`, this.box);
         if (!node) return;
+        if (skipped.has(s.id)) {
+          el('.step-dot', node).textContent = '–';
+          return;
+        }
         node.classList.add('is-running');
         this.timers.push(setTimeout(() => {
           node.classList.remove('is-running');
@@ -375,7 +380,7 @@ function copyCode(flow) {
 
 /* ================================================================== 导航 */
 const VIEWS = {
-  search: { title: '检索', sub: '查询词在本地完成分词与扩展，发给云端的只有 HMAC tag' },
+  search: { title: '检索', sub: '查询词在本地完成分词与扩展，云端按 HMAC 标签匹配密文' },
   docs: { title: '文档管理', sub: '明文留在客户端，云端只收密文；每次变更都会换代重建索引' },
   grant: { title: '授权', sub: '按文档封装 DEK，实现细粒度可控解密' },
   cloud: { title: '云端视角', sub: '直接查看云端进程持有的数据，验证它确实看不到明文' },
@@ -524,8 +529,10 @@ els('#quick button').forEach((b) => {
 });
 
 async function doSearch() {
+  if ($('btn-search').disabled) return;
   const q = $('q').value.trim();
   if (!q) return $('q').focus();
+  $('btn-search').disabled = true;
 
   $('search-out').innerHTML = `<div class="card"><div class="empty-state">
     <div class="skel" style="width:120px;height:10px;margin:0 auto"></div>
@@ -537,7 +544,7 @@ async function doSearch() {
   try {
     await flowSearch.load('search');
     const r = await api('/api/search', {
-      body: { query: q, mode: state.mode, user: $('asuser').value, limit: 6 },
+      body: { query: q, mode: state.mode, user: $('asuser').value, expansion: $('use-ai').checked, limit: 6 },
     });
     state.lastSearch = { q, r };
     $('search-out').innerHTML = renderSearch(r);
@@ -549,7 +556,10 @@ async function doSearch() {
       云端: t.cloud_ms,
       验证: t.verify_ms,
       解密: t.decrypt_ms,
-    }, searchFails(r));
+    }, searchFails(r), new Set([
+      ...(!r.expansion ? ['expand'] : []),
+      ...(!r.verification?.ok || !r.hits ? ['kem', 'decrypt'] : (!r.documents.length ? ['decrypt'] : [])),
+    ]));
     $('rail-sub').textContent = `「${q}」共 ${fmtMs(t.total_ms)}`;
     $('rail-foot').innerHTML = `陷门 ${fmtMs(t.trapdoor_ms)} · 云端 ${fmtMs(t.cloud_ms)} · `
       + `验证 ${fmtMs(t.verify_ms)} · 解密 ${fmtMs(t.decrypt_ms)}　`
@@ -563,6 +573,8 @@ async function doSearch() {
       <svg class="ic"><use href="#i-alert"/></svg>
       <div><b>检索失败</b><br>${esc(e.message)}</div></div></div>`;
     toast('检索失败', 'bad', e.message);
+  } finally {
+    $('btn-search').disabled = false;
   }
 }
 
@@ -634,7 +646,7 @@ function renderSearch(r) {
       <div class="result-title">
         <h2>检索结果</h2>
         <span class="q">${esc(r.query)}</span>
-        <span class="badge plain">组间 ${esc(state.mode)}</span>
+        <span class="badge plain">组间 ${esc(r.trapdoor?.mode || state.mode)}</span>
       </div>
       <div class="metrics">
         <div class="metric"><span class="n">${r.hits}</span><span class="l">命中</span></div>
@@ -645,6 +657,14 @@ function renderSearch(r) {
     </div>
 
     ${groups ? `<div class="groups">${groups}</div>` : ''}
+    <div class="evidence">
+      <strong>${r.expansion ? 'AI 扩展' : '仅原词'}</strong>
+      <span>${r.trapdoor?.tags?.length ?? 0} 个查询标签</span>
+      <span>${r.documents.reduce((n,d)=>n+(d.cipher_bytes||0),0)} B 已解密文件的密文</span>
+      <span>${v.ok ? '验证通过' : '验证未通过，已停止解密'}</span>
+    </div>
+    ${r.hits > 6 && v.ok ? '<div class="evidence">本次只尝试解密前 6 篇命中。</div>' : ''}
+    ${!v.ok ? '<div class="notice bad">'+esc((v.reasons||[]).join('，'))+'</div>' : ''}
     ${docs}
     ${denied}
 
@@ -660,7 +680,15 @@ function renderSearch(r) {
     </div>
 
     <details class="fold">
-      <summary>本轮发给云端的陷门（只有 tag，没有原词）</summary>
+      <summary>候选词来源与权重（本地计算）</summary>
+      <div class="trace-list">${(r.plan || []).map(c => `<div><b>${esc(c.term)}</b>　${esc(c.weight)}　${esc(c.sources.map(x => ({query:'原词', dictionary:'领域词典', embedding:'语料共现'}[x] || x)).join('、'))}</div>`).join('')}</div>
+    </details>
+    <details class="fold">
+      <summary>云端返回的密文（已解密文件的长度与 SHA-256）</summary>
+      <div class="trace-list">${r.documents.map(d => `<div>${esc(d.filename)}　${esc(d.cipher_bytes)} B<br><code>${esc(d.cipher_sha256)}</code></div>`).join('') || '暂无已解密文件'}</div>
+    </details>
+    <details class="fold">
+      <summary>本轮陷门字段（含标签，不含原词）</summary>
       <pre class="json">${esc(JSON.stringify(r.trapdoor, null, 2))}</pre>
     </details>
     <details class="fold">
@@ -742,7 +770,7 @@ async function saveDoc() {
     flowIngest.run({});
     const info = out.info || {};
     $('rail-ingest-sub').textContent = `最近一次：${state.editing ? '更新' : '新增'}完成`;
-    $('rail-foot').innerHTML = `已完成 7 步 · epoch ${info.epoch ?? '—'} · `
+    $('ingest-foot').innerHTML = `已完成 7 步 · epoch ${info.epoch ?? '—'} · `
       + `索引根 ${esc(short(info.root, 10))}…　<span style="color:var(--brand)">点步骤看源码</span>`;
     toast(state.editing ? '文档已更新' : '文档已加密入库', 'ok',
       `epoch ${info.epoch ?? '—'} · 索引已重建并上链`);

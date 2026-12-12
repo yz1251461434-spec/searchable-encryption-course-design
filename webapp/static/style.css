@@ -787,3 +787,10 @@ details.fold pre.json {
   font-size: 13px; font-weight: 650; margin-bottom: 2px;
 }
 .card-sub .table-wrap { margin-top: 8px; }
+
+.ai-toggle,.evidence {display:flex;align-items:center;gap:8px;font-size:13px;color:var(--brand)}
+.ai-toggle {cursor:pointer;font-weight:600}
+.ai-toggle input {accent-color:var(--brand)}
+.evidence {flex-wrap:wrap;gap:8px 16px;padding:10px 16px;background:var(--brand-soft)}
+.trace-list {padding:0 16px 12px;line-height:1.9;font-size:13px;overflow-wrap:anywhere}
+.trace-list div {padding:4px 0;border-bottom:1px solid var(--surface-3)}
