@@ -14,6 +14,9 @@
 from __future__ import annotations
 
 import base64
+from copy import deepcopy
+
+from .expansion.selective import select_terms, fuse_verified
 import hashlib
 import json
 import secrets
@@ -131,9 +134,16 @@ class DataUser:
 
     def trapdoor_with_plan(self, query: str, mode: str | None = None
                            ) -> Tuple[dict, List[dict]]:
+        trapdoor, plan, _, _ = self._prepare(query, mode, None)
+        return trapdoor, plan
+
+    def _prepare(self, query, mode, budget):
+        mode = mode if mode is not None else self.settings.query_mode
+        if not isinstance(mode, str) or mode.upper() not in ("AND", "OR"):
+            raise ValueError("检索模式须为 AND 或 OR")
         epoch, version = self.index_epoch()
         key = epoch_key(self.keys.k_idx, epoch)        # 第 epoch 代索引密钥
-        groups_plan = self.expand_query(query)
+        groups_plan, available = select_terms(self.expand_query(query), self.pipeline, budget)
         tag_groups: List[List[str]] = []
         plan: List[dict] = []
         flat_tags: List[str] = []
@@ -151,7 +161,7 @@ class DataUser:
         trapdoor = {
             "request_id": "0x" + secrets.token_hex(16),
             "user": self.address,
-            "mode": (mode or self.settings.query_mode).upper(),
+            "mode": mode.upper(),
             "tags": flat_tags,
             "groups": tag_groups,
             "index_version": version,
@@ -159,7 +169,7 @@ class DataUser:
             "issued_at": round(time.time(), 3),
             "expanded": len(flat_tags) > len(tag_groups),
         }
-        return trapdoor, plan
+        return trapdoor, plan, groups_plan, available
 
     # ------------------------------------------------------------ 验证
     def verify(self, bundle: dict, submit_onchain: bool = True,
@@ -302,22 +312,42 @@ class DataUser:
     # ------------------------------------------------------------ 一步到位
     def search(self, query: str, mode: str | None = None, limit: int | None = None,
                verify_mode: str | None = None, submit_onchain: bool = True,
-               onchain_mode: str | None = None) -> dict:
+               onchain_mode: str | None = None, *, budget: int | None = None,
+               rerank: bool = False) -> dict:
         t0 = time.time()
-        trapdoor, plan = self.trapdoor_with_plan(query, mode)
+        if type(rerank) is not bool:
+            raise ValueError("rerank 必须为布尔值")
+        trapdoor, plan, groups, available = self._prepare(query, mode, budget)
         t1 = time.time()
-        bundle = self.cloud.search(trapdoor, verify_mode or self.settings.verify_mode)
+        bundle = self.cloud.search(deepcopy(trapdoor), verify_mode or self.settings.verify_mode)
+        # Tie the proof to this request before any transaction or file download.
+        for field in ("request_id", "mode", "groups", "tags", "index_version"):
+            if bundle.get(field) != trapdoor[field]:
+                raise ValueError("应答与本次陷门不一致：" + field)
+        entry_tags = [e["tag"] for e in bundle["entries"]]
+        if len(entry_tags) != len(set(entry_tags)) or set(entry_tags) != set(trapdoor["tags"]):
+            raise ValueError("应答条目与查询标签不一致")
         t2 = time.time()
         verification = self.verify(bundle, submit_onchain=submit_onchain,
                                    onchain_mode=onchain_mode)
         t3 = time.time()
         self.denied_docs = []
-        docs = self.decrypt(bundle, limit) if verification["ok"] else []
+        order, ranking = [], {}
+        if verification["ok"]:
+            order = list(bundle["hits"])
+            if rerank:
+                order, ranking = fuse_verified(bundle, groups)
+        ranked = time.time()
+        docs = self.decrypt({**bundle, "hits": order}, limit) if order else []
         t4 = time.time()
         return {
             "query": query,
             "trapdoor": trapdoor,
             "plan": plan,
+            "selection": {"budget": budget, "available": available, "sent": len(trapdoor["tags"]),
+                          "reranked": rerank and verification["ok"]},
+            "order": order,
+            "ranking": ranking,
             "bundle": bundle,
             "verification": verification,
             "documents": docs,
@@ -326,7 +356,8 @@ class DataUser:
                 "trapdoor_ms": round((t1 - t0) * 1000, 2),   # 分词 + AI 扩展 + HMAC
                 "cloud_ms": round((t2 - t1) * 1000, 2),       # 云端匹配 + 生成证明
                 "verify_ms": round((t3 - t2) * 1000, 2),      # 链下三重校验 + 链上交易
-                "decrypt_ms": round((t4 - t3) * 1000, 2),
+                "rank_ms": round((ranked - t3) * 1000, 2),
+                "decrypt_ms": round((t4 - ranked) * 1000, 2),
                 "total_ms": round((t4 - t0) * 1000, 2),
             },
         }

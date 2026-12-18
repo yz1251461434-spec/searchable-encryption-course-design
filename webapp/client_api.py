@@ -367,10 +367,13 @@ def search(req):
     enabled = body.get("expansion", SETTINGS.expansion_enabled)
     if type(enabled) is not bool:
         raise ValueError("expansion 必须是布尔值")
+    budget = body.get("budget")
+    rerank = body.get("rerank", False)
     user.settings = replace(user.settings, expansion_enabled=enabled)
     t0 = time.perf_counter()
     try:
-        res = user.search(query, mode=body.get("mode"), limit=int(body.get("limit") or 5))
+        res = user.search(query, mode=body.get("mode"), limit=int(body.get("limit") or 5),
+                          budget=budget if enabled else None, rerank=rerank if enabled else False)
     except PermissionError as exc:
         cdb.audit("search_denied", actor=address, target=query, ok=False, detail=str(exc))
         raise
@@ -381,6 +384,7 @@ def search(req):
     for d in res["documents"]:
         docs.append({"doc_id": d["doc_id"], "filename": d["filename"],
                      "size": d["size"], "text": d["text"],
+                     "match": res["ranking"].get(d["doc_id"]),
                      "cipher_bytes": d["cipher_bytes"], "cipher_sha256": d["cipher_sha256"]})
     denied = [{"doc_id": d, "filename": _name_of(d)} for d in res["denied_docs"]]
     payload = {
@@ -392,6 +396,7 @@ def search(req):
         "groups": _plan_groups(res["plan"]),
         "expansion": enabled,
         "plan": res["plan"],
+        "selection": res["selection"],
         "trapdoor": {"request_id": res["trapdoor"].get("request_id"),
                      "epoch": res["trapdoor"].get("epoch"),
                      "tags": res["trapdoor"].get("tags"),

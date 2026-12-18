@@ -528,6 +528,8 @@ els('#quick button').forEach((b) => {
   b.onclick = () => { $('q').value = b.dataset.q; doSearch(); };
 });
 
+$('use-ai').onchange = () => { $('strategy').disabled = !$('use-ai').checked; };
+
 async function doSearch() {
   if ($('btn-search').disabled) return;
   const q = $('q').value.trim();
@@ -537,14 +539,17 @@ async function doSearch() {
   $('search-out').innerHTML = `<div class="card"><div class="empty-state">
     <div class="skel" style="width:120px;height:10px;margin:0 auto"></div>
     <h3 style="color:var(--muted);font-weight:500;margin-top:14px">正在执行检索链路…</h3>
-    <p>本地分词 → 扩展 → 陷门 → 云端匹配 → 三重校验 → 解密</p></div></div>`;
+    <p>本地分词 → 扩展 → 陷门 → 云端匹配 → 校验 → 排序 → 解密</p></div></div>`;
   flowSearch.reset();
   flowSearch.tab('flow');
 
   try {
     await flowSearch.load('search');
+    const strategy = $('strategy').value;
     const r = await api('/api/search', {
-      body: { query: q, mode: state.mode, user: $('asuser').value, expansion: $('use-ai').checked, limit: 6 },
+      body: { query: q, mode: state.mode, user: $('asuser').value, expansion: $('use-ai').checked,
+              budget: ({'2': 2, '2raw': 2, '4': 4})[strategy] ?? null,
+              rerank: ['2', '4', 'all'].includes(strategy), limit: 6 },
     });
     state.lastSearch = { q, r };
     $('search-out').innerHTML = renderSearch(r);
@@ -554,15 +559,16 @@ async function doSearch() {
     flowSearch.run({
       客户端: t.trapdoor_ms,
       云端: t.cloud_ms,
-      验证: t.verify_ms,
+      验证: t.verify_ms + (t.rank_ms || 0),
       解密: t.decrypt_ms,
     }, searchFails(r), new Set([
       ...(!r.expansion ? ['expand'] : []),
+      ...(!r.selection?.reranked ? ['rank'] : []),
       ...(!r.verification?.ok || !r.hits ? ['kem', 'decrypt'] : (!r.documents.length ? ['decrypt'] : [])),
     ]));
     $('rail-sub').textContent = `「${q}」共 ${fmtMs(t.total_ms)}`;
     $('rail-foot').innerHTML = `陷门 ${fmtMs(t.trapdoor_ms)} · 云端 ${fmtMs(t.cloud_ms)} · `
-      + `验证 ${fmtMs(t.verify_ms)} · 解密 ${fmtMs(t.decrypt_ms)}　`
+      + `验证 ${fmtMs(t.verify_ms)} · 排序 ${fmtMs(t.rank_ms || 0)} · 解密 ${fmtMs(t.decrypt_ms)}　`
       + '<span style="color:var(--brand)">点任一步骤看源码</span>';
 
     const want = QS.get('step');
@@ -625,6 +631,7 @@ function renderSearch(r) {
     ? `<div class="doc-grid">${r.documents.map((d) => `
         <div class="doc-card">
           <h4><svg class="ic"><use href="#i-file"/></svg>${esc(d.filename)}</h4>
+          ${d.match ? `<div class="rank-note">${d.match.original_rank ? '原词命中' : '扩展命中'} · ${d.match.terms.map(esc).join('、')}</div>` : ''}
           <div class="snip">${snippet(d.text, r.query)}</div>
           <div class="meta">${d.doc_id}</div>
         </div>`).join('')}</div>`
@@ -660,6 +667,8 @@ function renderSearch(r) {
     <div class="evidence">
       <strong>${r.expansion ? 'AI 扩展' : '仅原词'}</strong>
       <span>${r.trapdoor?.tags?.length ?? 0} 个查询标签</span>
+      ${r.selection?.budget != null ? '<span>比完整扩展少发 '+(r.selection.available-r.selection.sent)+' 个标签</span>' : ''}
+      ${r.selection?.reranked ? '<span>客户端融合排序</span>' : ''}
       <span>${r.documents.reduce((n,d)=>n+(d.cipher_bytes||0),0)} B 已解密文件的密文</span>
       <span>${v.ok ? '验证通过' : '验证未通过，已停止解密'}</span>
     </div>
@@ -681,6 +690,7 @@ function renderSearch(r) {
 
     <details class="fold">
       <summary>候选词来源与权重（本地计算）</summary>
+      ${r.selection?.reranked ? '<div class="trace-list">已验证的匹配集合在客户端按原词和扩展词分别排名，再合并排名。排序不改变本轮已验证的命中数。</div>' : ''}
       <div class="trace-list">${(r.plan || []).map(c => `<div><b>${esc(c.term)}</b>　${esc(c.weight)}　${esc(c.sources.map(x => ({query:'原词', dictionary:'领域词典', embedding:'语料共现'}[x] || x)).join('、'))}</div>`).join('')}</div>
     </details>
     <details class="fold">

@@ -41,8 +41,8 @@ SEARCH_STEPS: list[dict[str, Any]] = [
         "id": "trapdoor",
         "stage": "客户端",
         "title": "生成陷门",
-        "sub": "每个候选词算 HMAC tag，组装成发给云端的查询凭证",
-        "ref": "se/user.py:DataUser.trapdoor_with_plan",
+        "sub": "按预算筛选候选词，再计算 HMAC 标签并按原词分组",
+        "ref": "se/user.py:DataUser._prepare",
         "out": "陷门 JSON",
     },
     {
@@ -92,6 +92,14 @@ SEARCH_STEPS: list[dict[str, Any]] = [
         "sub": "合约比对索引根、重算命中集并返回交易回执",
         "ref": "se/chain/contract.py:SearchIndexVerifier._verifyResult",
         "out": "交易回执",
+    },
+    {
+        "id": "rank",
+        "stage": "验证",
+        "title": "客户端融合排序",
+        "sub": "验证后用原词与扩展词分别打分，依据两条排名重排已验证的集合",
+        "ref": "se/expansion/selective.py:fuse_verified",
+        "out": "下载顺序与命中依据",
     },
     {
         "id": "kem",

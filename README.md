@@ -7,7 +7,7 @@
 - 纯 Python 标准库实现，**核心库与 Web 服务零第三方依赖**（`clone` 下来即可运行）；
   只有可选的桌面外壳 `webapp/desktop.py` 用到 `pywebview`（见 `requirements-desktop.txt`），
   不装它不影响任何协议、测试与 `webapp/server.py`
-- 128 个单元/集成测试，覆盖密码学向量、索引语义、篡改检测、链上审计、五个扩展方向
+- 139 个单元/集成测试，覆盖密码学向量、索引语义、篡改检测、链上审计、五个扩展方向
 - 配套 Solidity 合约 `contracts/SearchIndexVerifier.sol` 作为上链部署参考（含 O(1) 证明路径）
 - 五个进阶扩展全部落地：每文档 KEM 细粒度授权、索引换代与过期陷门拒绝、链下证明 + 链上常数验证、
   领域词典自动挖掘、索引压缩，详见 [docs/扩展设计.md](docs/扩展设计.md)
@@ -17,6 +17,12 @@
 > **接手/交接**：见 [交接说明.md](交接说明.md) —— 当前进度、代码地图、已踩的坑、待办优先级
 
 ---
+
+## 本次研究改进
+
+新增[查询标签预算和客户端融合排序](docs/研究改进.md)。原词始终保留，额外标签可限为 2 或 4 个。验证通过后可在客户端合并两条排名，再下载并解密。原有完整扩展和原版排序仍为默认设置。
+
+[实验 E9](docs/检索对照.md) 给出了两组共 72 次查询的逐项结果。6 个字面查询中，最多加 2 词将标签总数从 41 降至 18，原词召回率仍为 1.000。6 个专题查询的召回率从 1.000 降至 0.750。小样本结果只适用于本组样例，不能推断隐私泄露降低相同比例。
 
 ## 一、快速开始
 
@@ -28,8 +34,9 @@ python demo.py --no-ext            # 只看原始设计（跳过扩展演示）
 python demo.py --tamper            # 追加恶意云三类篡改检测
 python demo.py --query "视网膜病变 治疗" --mode AND
 python demo.py --no-expansion      # 关闭 AI 扩展做对照
-python -m unittest discover -s tests -t .    # 128 个测试
+python -m unittest discover -s tests -t .    # 139 个测试
 python -X utf8 experiments/bench.py          # 生成 docs/实验数据.md（E1~E8）
+python -X utf8 experiments/retrieval.py      # 生成 docs/检索对照.md（E9）
 python -X utf8 -m se.index.lexicon_mining --merge   # 语料挖掘新词并并入词典
 python sync.py                               # 自动同步：保存即提交并推送
 python -X utf8 webapp/server.py              # 启动 Web 应用（数据库 + 前后端）
@@ -101,7 +108,8 @@ ai-se-blockchain/
 ├── start.bat / backup.bat     双击启服务 / 备份（Windows）
 ├── autostart.bat              开机自启开关（写用户启动文件夹，无需管理员）
 ├── cloudflare/                未启用的可选分支：Worker + D1 + 浏览器端密码学（27 项对拍）
-├── tests/                     128 个测试
+├── experiments/retrieval.py   查询预算和融合排序实验（E9）
+├── tests/                     139 个测试
 ├── docs/分工与模块设计.md      三人分工、模块契约、Git 流程、里程碑
 ├── docs/扩展设计.md            五个扩展的机制、数据、取舍与诚实局限
 ├── docs/开发日志.md            过程记录：时间线、关键决策、问题与对策、可复现命令
@@ -199,7 +207,7 @@ Merkle 路径只能证明"返回的条目属于索引"，不能证明"没有少�
 
 ---
 
-## 五、实验数据（摘录，完整见 `docs/实验数据.md`，共 E1~E8 八组）
+## 五、实验数据（摘录，完整见 `docs/实验数据.md`，基础实验 E1~E8，E9 见上文）
 
 | 实验 | 2026-12-12 本机复测 |
 | --- | --- |
@@ -236,7 +244,7 @@ Merkle 路径只能证明"返回的条目属于索引"，不能证明"没有少�
 | 绪论 / 相关工作 | 本 README 第三节、`docs/分工与模块设计.md` 的协议描述、`docs/扩展设计.md` 各节引言 |
 | 系统设计 | 架构图、模块契约、数据格式（陷门/应答包/验证载荷/胶囊/证明包） |
 | 系统实现 | 各模块 docstring（含设计取舍说明）、AES/ECDSA/Merkle/KEM/Elias-Fano 实现 |
-| 实验与分析 | `docs/实验数据.md` 八组表格 + `demo.py --tamper` 输出 |
+| 实验与分析 | `docs/实验数据.md` 八组表格、`docs/检索对照.md` 和 `demo.py --tamper` 输出 |
 | 优化与对比 | `docs/扩展设计.md` 第六节"与原始设计的对比"表 |
 | 系统演示 / 工程实现 | `docs/Web应用.md`（数据库模型、接口、信任边界证据） |
 | 安全性分析 | 第三节威胁表 + 第四节第 6 条泄漏面 + 扩展设计各节的"诚实局限" |
@@ -316,7 +324,7 @@ python -X utf8 webapp/desktop.py    # 桌面程序：同样的服务，装进一
 页面包含：检索（含扩展分组、被拒文档、三重校验回执）、文档新增/编辑/删除、
 按文档授权与撤销、云端视角（tag 列表 + 倒排明细）、账本与双份审计。
 
-**过程可视化**：检索页与文档页右侧常驻「执行链路」面板，11 步（入库 7 步）逐节点亮，
+**过程可视化**：检索页与文档页右侧常驻「执行链路」面板，12 步（含可选融合排序，入库 7 步）逐节点亮，
 阶段耗时直接取自 `DataUser.search` 的分段计时；点任一步骤就显示**该步正在运行的真实源码**
 （`webapp/pipeline.py` 用 `inspect` 从 `se/` 抽取，带文件行号、可复制）。
 改了实现，页面上的代码跟着变，不存在"文档与代码脱节"。

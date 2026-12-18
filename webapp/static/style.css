@@ -791,6 +791,10 @@ details.fold pre.json {
 .ai-toggle,.evidence {display:flex;align-items:center;gap:8px;font-size:13px;color:var(--brand)}
 .ai-toggle {cursor:pointer;font-weight:600}
 .ai-toggle input {accent-color:var(--brand)}
+#strategy {border:1px solid var(--line);color:var(--text-2);font-size:12px;
+  padding:5px 8px;border-radius:6px;background:var(--surface-3);margin-right:auto}
+#strategy:disabled {opacity:.45}
+.rank-note {font-size:12px;line-height:1.65;color:var(--brand);margin:5px 0;overflow-wrap:anywhere}
 .evidence {flex-wrap:wrap;gap:8px 16px;padding:10px 16px;background:var(--brand-soft)}
 .trace-list {padding:0 16px 12px;line-height:1.9;font-size:13px;overflow-wrap:anywhere}
 .trace-list div {padding:4px 0;border-bottom:1px solid var(--surface-3)}

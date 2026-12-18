@@ -75,6 +75,20 @@ class DeliveryTest(unittest.TestCase):
                 self.assertEqual(len(blob), d["cipher_bytes"])
                 self.assertNotIn(d["text"].encode(), blob)
 
+    def test_budgeted_http_query(self):
+        data = {"query": "视网膜病变", "expansion": True, "budget": 2, "rerank": True, "limit": 2}
+        r = self.call("search", data)
+        self.assertTrue(r["verification"]["ok"])
+        self.assertTrue(r["selection"]["reranked"])
+        self.assertEqual(len(r["trapdoor"]["tags"]), 3)
+        self.assertEqual(len(r["documents"]), 2)
+        for doc in r["documents"]:
+            self.assertEqual(doc["match"]["original"], ["视网膜病变"])
+        for bad in ({"budget": -2}, {"rerank": "false"}):
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                self.call("search", {**data, **bad})
+            self.assertEqual(caught.exception.code, 400)
+
     def test_update_and_grants(self):
         user = self.call("users", {"name": "reader"})["user"]["address"]
         doc = self.call("search", {"query": "糖尿病"})["documents"][0]

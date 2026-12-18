@@ -44,7 +44,7 @@ class PipelineSpecTest(unittest.TestCase):
     def test_search_flow_covers_pipeline(self):
         ids = [s["id"] for s in describe("search")["steps"]]
         for key in ("tokenize", "expand", "trapdoor", "tag",
-                    "match", "bundle", "entries", "recompute", "onchain", "kem", "decrypt"):
+                    "match", "bundle", "entries", "recompute", "onchain", "rank", "kem", "decrypt"):
             self.assertIn(key, ids)
 
     def test_long_functions_are_truncated_but_marked(self):

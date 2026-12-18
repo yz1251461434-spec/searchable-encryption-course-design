@@ -109,6 +109,13 @@
               </div>
               <div class="search-foot">
                 <label class="ai-toggle"><input type="checkbox" id="use-ai" checked> AI 关键词扩展</label>
+                <select id="strategy" aria-label="扩展与排序策略">
+                  <option value="2">最多加 2 词 · 融合排序</option>
+                  <option value="2raw">最多加 2 词 · 原版排序</option>
+                  <option value="4">最多加 4 词 · 融合排序</option>
+                  <option value="all">完整扩展 · 融合排序</option>
+                  <option value="legacy" selected>完整扩展 · 原版排序</option>
+                </select>
                 <div class="quick" id="quick"></div>
               </div>
             </div>
